@@ -17,7 +17,7 @@ function boot(t, saved = [], nativePlayer) {
   const root = {querySelector(){return null;},querySelectorAll(){return[];},contains(){return false;}};
   const window = {TWNativePlayer:nativePlayer,addEventListener(){},removeEventListener(){}};
   const restorers = [];
-  for (const [key,value] of Object.entries({document,window,localStorage:{getItem:()=>JSON.stringify(saved),setItem:(key,value)=>{stored[key]=value;}}})) {
+  for (const [key,value] of Object.entries({document,window,localStorage:{getItem:key=>stored[key] ?? (key === 'tw-history' ? JSON.stringify(saved) : null),setItem:(key,value)=>{stored[key]=value;}}})) {
     const old = Object.getOwnPropertyDescriptor(globalThis,key);
     Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});
     restorers.push(()=>{if(old)Object.defineProperty(globalThis,key,old);else delete globalThis[key];});

@@ -79,7 +79,7 @@ test('cancelling a touch drag restores position without seeking',t=>{
  const h=boot(t);h.play();const bar=timeline(h);h.player.onPointer(pointer(bar,'pointerdown',700));h.player.onPointer(pointer(bar,'pointercancel',700));assert.equal(h.player.position,100);h.advance(300);assert.equal(h.video.currentTime,100);
 });
 test('native episode picker receives siblings and saves outgoing progress before switching',t=>{
- const calls=[];const h=boot(t,[item(2,230)],{play(...args){calls.push(args);}});h.player.play(files[0]);h.advance(100);const token=calls[0][4];assert.deepEqual(JSON.parse(calls[0][5]).map(f=>f.id),[1,2]);h.player.nativePlayback({token,position:180,duration:1000,closed:true,nextFileId:2});h.advance(100);assert.equal(calls[1][2],230);assert.equal(h.app.history().find(f=>f.fileId===1).position,180);
+ const calls=[];const h=boot(t,[item(2,230)],{play(...args){calls.push(args);}});h.player.play(files[0]);h.advance(100);const token=calls[0][4];assert.deepEqual(JSON.parse(calls[0][5]).map(f=>f.id),[1,2]);h.player.nativePlayback({token,position:180,duration:1000,closed:true,nextFileId:2});h.advance(100);assert.equal(calls[1][2],230);assert.equal(calls[0][6],'torrent:'+hash);assert.equal(calls[1][6],calls[0][6]);assert.equal(h.app.history().find(f=>f.fileId===1).position,180);
 });
 
 test('subtitles cycle from off through languages and back to off without affecting playback or metadata',t=>{
@@ -99,10 +99,70 @@ test('a single default subtitle track can be turned off; late tracks respect the
  h.video.textTracks.push({kind:'subtitles',language:'ru',mode:'showing'});h.player.updateOptions();assert.ok(h.video.textTracks.every(t=>t.mode==='disabled'));
  h.player.subtitleTrack();assert.equal(h.video.textTracks[0].mode,'showing');
 });
-test('subtitle selection resets for a different episode and unsupported tracks report a failure',t=>{
- const h=boot(t);h.play();const track={kind:'subtitles',label:'English',mode:'showing'};h.video.textTracks=[track];
- h.player.subtitleTrack();h.player.play(files[1]);track.mode='showing';h.player.updateOptions();assert.match(h.player.subtitleLabel,/English/);
+test('explicitly disabled subtitles stay off after an episode ends and when tracks arrive late',t=>{
+ const h=boot(t);h.play();h.video.textTracks=[{kind:'subtitles',label:'English',mode:'showing'}];
+ h.player.subtitleTrack();h.video.emit('ended');assert.equal(h.player.playing,null);
+ h.player.selectFile(files[1]);h.advance(100);h.video.textTracks=[];h.ready(0,'loadedmetadata');
+ const track={kind:'subtitles',label:'English',mode:'showing'};h.video.textTracks=[track];h.player.updateOptions();
+ assert.equal(track.mode,'disabled');assert.match(h.player.subtitleLabel,/выключены/);
+});
+test('unsupported subtitle tracks report a failure without saving a selection',t=>{
+ const h=boot(t);h.play();const track={kind:'subtitles',label:'English'};h.video.textTracks=[track];
  Object.defineProperty(track,'mode',{get:()=> 'showing',set(){throw Error('Unsupported');}});
  h.player.subtitleTrack();assert.ok(h.player.playing);assert.match(h.app.toastText,/не поддерживает/);
+ assert.equal(h.stored['tw-tracks:torrent:'+hash],undefined);
  h.video.textTracks=[];h.player.updateOptions();assert.equal(h.player.subtitleDisabled,true);
+});
+test('episode settings follow named tracks when they are reordered and do not leak to another torrent',t=>{
+ const h=boot(t);h.play();
+ const audio=(label,enabled)=>({label,language:'ru',enabled});
+ const sub=(label,mode='disabled')=>({kind:'subtitles',label,language:'ru',mode});
+ h.video.audioTracks=[audio('Dub',true),audio('Studio',false)];
+ h.video.textTracks=[sub('Full'),sub('Signs')];h.player.audioTrack();h.player.subtitleTrack();
+ h.player.selectEpisode(files[1]);h.advance(100);
+ h.video.audioTracks=[audio('Studio',false),audio('Dub',true)];
+ h.video.textTracks=[sub('Signs','showing'),sub('Full')];h.ready(0,'loadedmetadata');
+ assert.deepEqual(h.video.audioTracks.map(t=>t.enabled),[true,false]);
+ assert.deepEqual(h.video.textTracks.map(t=>t.mode),['disabled','showing']);
+ h.player.stop();
+ h.app.hash='f'.repeat(40);h.player.selectFile(files[0]);h.advance(100);
+ h.video.audioTracks[0].enabled=false;h.video.audioTracks[1].enabled=true;
+ h.video.textTracks[0].mode='showing';h.video.textTracks[1].mode='disabled';h.ready(0,'loadedmetadata');
+ assert.deepEqual(h.video.audioTracks.map(t=>t.enabled),[false,true]);
+ assert.deepEqual(h.video.textTracks.map(t=>t.mode),['showing','disabled']);
+});
+test('missing tracks leave the defaults and the saved choice returns in a later episode',t=>{
+ const h=boot(t);h.play();
+ h.video.audioTracks=[{language:'ru',enabled:true},{language:'en',enabled:false}];h.player.audioTrack();
+ h.video.textTracks=[{kind:'subtitles',language:'en',mode:'disabled'}];h.player.subtitleTrack();
+ h.player.selectFile(files[1]);h.advance(100);
+ h.video.audioTracks=[{language:'ru',enabled:true},{language:'de',enabled:false}];
+ h.video.textTracks=[{kind:'subtitles',language:'ru',mode:'showing'}];h.ready(0,'loadedmetadata');
+ assert.deepEqual(h.video.audioTracks.map(t=>t.enabled),[true,false]);assert.equal(h.video.textTracks[0].mode,'showing');
+ h.player.selectFile(files[2]);h.advance(100);
+ h.video.audioTracks.push({language:'en',enabled:false});h.video.textTracks.push({kind:'subtitles',language:'en',mode:'disabled'});h.ready(0,'loadedmetadata');
+ assert.deepEqual(h.video.audioTracks.map(t=>t.enabled),[false,false,true]);assert.equal(h.video.textTracks[1].mode,'showing');
+});
+test('track preferences are loaded from local storage',t=>{
+ const h=boot(t);
+ h.stored['tw-tracks:torrent:'+hash]=JSON.stringify({subtitles:'off'});
+ h.video.textTracks=[{kind:'subtitles',language:'en',mode:'showing'}];h.play();
+ assert.equal(h.video.textTracks[0].mode,'disabled');
+});
+test('LG restores a saved subtitle by its metadata and remembers explicit off',t=>{
+ const h=boot(t);h.app.config={webosSubtitles:true};h.video.mediaId='first';h.play();
+ const english={index:0,label:'eng',language:'eng'}, russian={index:4,label:'Русские',language:'rus'};
+ const first={mediaId:'first',tracks:[english,russian],enabled:true,selected:0};
+ h.reply('subtitles?',first);h.player.subtitleTrack();h.reply('subtitles',{...first,selected:4});
+ h.player.selectFile(files[1]);h.advance(100);h.video.mediaId='second';h.ready(0,'loadedmetadata');
+ const second={mediaId:'second',tracks:[{...russian,index:2},{...english,index:7}],enabled:true,selected:7};
+ h.reply('subtitles?',second);
+ assert.deepEqual(h.requests.find(r=>r.route==='subtitles'&&!r.settled).body,{mediaId:'second',index:2});
+ h.reply('subtitles',{...second,selected:2});
+ assert.match(h.player.subtitleLabel,/Русские/);
+ h.player.subtitleTrack();h.reply('subtitles',second);h.player.subtitleTrack();h.reply('subtitles',{...second,enabled:false});
+ h.player.selectFile(files[2]);h.advance(100);h.video.mediaId='third';h.ready(0,'loadedmetadata');
+ h.reply('subtitles?',{...second,mediaId:'third'});
+ assert.deepEqual(h.requests.find(r=>r.route==='subtitles'&&!r.settled).body,{mediaId:'third',index:-1});
+ h.reply('subtitles',{...second,mediaId:'third',enabled:false});assert.match(h.player.subtitleLabel,/выключены/);
 });

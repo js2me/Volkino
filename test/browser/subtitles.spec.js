@@ -71,3 +71,52 @@ test('app-rendered subtitles use a bounded text overlay and honor cue end times 
   await expect(overlay).toBeEmpty();
   await page.keyboard.press('ArrowUp');await page.locator('#player-subtitles').click();await expect(page.locator('#player-subtitles')).toContainText('выключены');await expect(overlay).toBeEmpty();
 });
+
+test('LG restores the selected subtitle when opening another episode', async ({ page }) => {
+  await page.route('**/api/config', async route => {
+    const config = await (await route.fetch()).json();
+    await route.fulfill({json:{...config,webosSubtitles:true}});
+  });
+  await page.addInitScript(() => {
+    const ids = new WeakMap();
+    document.addEventListener('loadedmetadata', ({target}) => {
+      if (target instanceof HTMLVideoElement) {
+        const index = new URL(target.currentSrc).searchParams.get('index');
+        ids.set(target, '_episode' + index);
+      }
+    }, true);
+    Object.defineProperty(HTMLMediaElement.prototype, 'mediaId', {get() { return ids.get(this); }});
+  });
+  const states = {
+    _episode1: {mediaId:'_episode1',tracks:[{index:0,label:'Русские'},{index:2,label:'English'}],enabled:true,selected:0},
+    _episode2: {mediaId:'_episode2',tracks:[{index:3,label:'English'},{index:6,label:'Русские'}],enabled:true,selected:6},
+  };
+  const requests = [];
+  await page.route('**/api/subtitles*', async route => {
+    if (route.request().method() === 'POST') {
+      const {mediaId,index} = route.request().postDataJSON();
+      requests.push({mediaId,index});
+      Object.assign(states[mediaId], {enabled:index >= 0,selected:index});
+      await route.fulfill({json:states[mediaId]});
+    } else {
+      const mediaId = new URL(route.request().url()).searchParams.get('mediaId');
+      await route.fulfill({json:states[mediaId]});
+    }
+  });
+  await page.goto('/');
+  await page.locator('.home-section .poster-card').first().click();
+  await page.locator('.detail-torrents .torrent').first().click();
+  await page.locator('.file-card').first().click();
+  await expect.poll(() => page.locator('#video').evaluate(v => v.currentTime)).toBeGreaterThan(.1);
+  await page.keyboard.press('ArrowUp');
+  const button = page.locator('#player-subtitles');
+  await expect(button).toContainText('Русские');
+  await button.click(); await expect(button).toContainText('English');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ArrowDown');
+  await page.locator('.episode-card').nth(1).click();
+  await expect(page.locator('#playing-title')).toHaveText('Серия 2.mp4');
+  await expect.poll(() => requests).toEqual([{mediaId:'_episode1',index:2},{mediaId:'_episode2',index:3}]);
+  await page.keyboard.press('ArrowUp');
+  await expect(button).toContainText('English');
+});

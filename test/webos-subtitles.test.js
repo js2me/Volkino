@@ -14,7 +14,7 @@ function fixture(appId='org.torrenter.watcher') {
  return {api,calls,state};
 }
 test('LG reads embedded tracks even when DOM textTracks is empty, with unknown initial state',async()=>{
- const {api}=fixture(),r=await api.read('_movie');assert.deepEqual(r.tracks,[{index:0,label:'eng',renderable:false},{index:2,label:'Дорожка 2',renderable:false}]);assert.equal(r.enabled,null);
+ const {api}=fixture(),r=await api.read('_movie');assert.deepEqual(r.tracks,[{index:0,label:'eng',language:'eng',renderable:false},{index:2,label:'Дорожка 2',language:'',renderable:false}]);assert.equal(r.enabled,null);
 });
 test('LG uses text track type and enables, switches and disables native subtitles',async()=>{
  const {api,calls}=fixture();assert.equal((await api.select('_movie',0)).enabled,true);

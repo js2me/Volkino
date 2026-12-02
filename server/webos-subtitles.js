@@ -32,7 +32,7 @@ function create(options) {
         var language=String(track.language || '');
         if (language === '(null)' || language === 'und') language='';
         return {index:Number.isInteger(track.trackNum) && track.trackNum >= 0 ? track.trackNum : index,
-          label:textTracks[index]&&textTracks[index].label||language||'Дорожка '+(index+1),renderable:!!(textTracks[index]&&textTracks[index].renderable)};
+          label:textTracks[index]&&textTracks[index].label||language||'Дорожка '+(index+1),language:language,renderable:!!(textTracks[index]&&textTracks[index].renderable)};
       });
       var overlay=overlays[id];
       return {mediaId:id,tracks:tracks,renderer:overlay?'app':'native',enabled:overlay?overlay.enabled:state.setSubtitleEnable && typeof state.setSubtitleEnable.enable === 'boolean' ? state.setSubtitleEnable.enable : null,

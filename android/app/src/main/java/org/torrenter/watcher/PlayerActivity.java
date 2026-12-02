@@ -15,6 +15,7 @@ import android.widget.*;
 import org.videolan.libvlc.*;
 import org.videolan.libvlc.util.VLCVideoLayout;
 import java.util.ArrayList;
+import java.util.Locale;
 
 /** Native decoding avoids WebView's device-dependent audio codec support. */
 public final class PlayerActivity extends Activity {
@@ -38,6 +39,7 @@ public final class PlayerActivity extends Activity {
     private boolean completed, seeking, viewsAttached;
     private int restoreAudioTrack = -1;
     private int restoreSubtitleTrack = Integer.MIN_VALUE;
+    private String trackScope, preferredAudio, preferredSubtitle;
     private int step;
     private AudioManager audio;
     private final AudioManager.OnAudioFocusChangeListener audioFocus = change -> {
@@ -111,6 +113,11 @@ public final class PlayerActivity extends Activity {
         });
         try { episodes = new JSONArray(getIntent().getStringExtra("episodes")); } catch (Exception ignored) { }
         fitMode = getPreferences(MODE_PRIVATE).getInt("fitMode", 0);
+        trackScope = getIntent().getStringExtra("trackScope");
+        if (!TextUtils.isEmpty(trackScope)) {
+            preferredAudio = getPreferences(MODE_PRIVATE).getString("audio:" + trackScope, null);
+            preferredSubtitle = getPreferences(MODE_PRIVATE).getString("subtitles:" + trackScope, null);
+        }
         if (state != null) { fitMode = state.getInt("fitMode", fitMode); restoreSubtitleTrack = state.getInt("subtitleTrack", Integer.MIN_VALUE); }
         timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onStartTrackingTouch(SeekBar bar) { seeking = true; handler.removeCallbacks(hide); }
@@ -136,7 +143,10 @@ public final class PlayerActivity extends Activity {
                 if (event.type == MediaPlayer.Event.Playing) {
                     if (restoreAudioTrack >= 0 && player.setAudioTrack(restoreAudioTrack)) restoreAudioTrack = -1;
                     if (restoreSubtitleTrack != Integer.MIN_VALUE && player.setSpuTrack(restoreSubtitleTrack)) restoreSubtitleTrack = Integer.MIN_VALUE;
+                    restorePreferredTracks();
                     if (pause != null) pause.setText("Пауза"); status.setText(""); buffering.setVisibility(View.GONE); showControls();
+                } else if ((event.type == MediaPlayer.Event.ESAdded || event.type == MediaPlayer.Event.ESSelected) && player.isPlaying()) {
+                    restorePreferredTracks();
                 } else if (event.type == MediaPlayer.Event.Paused) { if (pause != null) pause.setText("Продолжить"); status.setText("Пауза"); showControls(); }
                 else if (event.type == MediaPlayer.Event.Buffering) {
                     boolean waiting = event.getBuffering() < 100;
@@ -249,8 +259,13 @@ public final class PlayerActivity extends Activity {
         ArrayList<MediaPlayer.TrackDescription> tracks = audioTracks();
         if (tracks.size() < 2) return;
         int current = -1; for (int i = 0; i < tracks.size(); i++) if (tracks.get(i).id == player.getAudioTrack()) current = i;
-        MediaPlayer.TrackDescription next = tracks.get((current + 1) % tracks.size());
-        if (player.setAudioTrack(next.id)) audioButton.setText("Аудио: " + next.name + " · следующая");
+        int index = (current + 1) % tracks.size();
+        MediaPlayer.TrackDescription next = tracks.get(index);
+        if (player.setAudioTrack(next.id)) {
+            preferredAudio = null;
+            saveTrackChoice("audio", tracks, index);
+            audioButton.setText("Аудио: " + next.name + " · следующая");
+        }
     }
     private ArrayList<MediaPlayer.TrackDescription> subtitleTracks() {
         ArrayList<MediaPlayer.TrackDescription> subtitles = new ArrayList<>();
@@ -271,9 +286,50 @@ public final class PlayerActivity extends Activity {
         if (tracks.isEmpty()) return;
         int current = -1;
         for (int i = 0; i < tracks.size(); i++) if (tracks.get(i).id == player.getSpuTrack()) current = i;
-        int next = current + 1 < tracks.size() ? tracks.get(current + 1).id : -1;
+        int index = current + 1 < tracks.size() ? current + 1 : -1;
+        int next = index < 0 ? -1 : tracks.get(index).id;
         if (!player.setSpuTrack(next)) Toast.makeText(this, "Не удалось переключить субтитры", Toast.LENGTH_SHORT).show();
+        else {
+            preferredSubtitle = null;
+            saveTrackChoice("subtitles", tracks, index);
+        }
         updateSubtitles();
+    }
+    private String trackName(MediaPlayer.TrackDescription track) {
+        return track.name == null ? "" : track.name.trim().toLowerCase(Locale.ROOT);
+    }
+    private void saveTrackChoice(String type, ArrayList<MediaPlayer.TrackDescription> tracks, int index) {
+        if (TextUtils.isEmpty(trackScope)) return;
+        String value = "off";
+        if (index >= 0) {
+            String name = trackName(tracks.get(index));
+            int occurrence = 0;
+            for (int i = 0; i < index; i++) if (name.equals(trackName(tracks.get(i)))) occurrence++;
+            value = new JSONArray().put(name).put(occurrence).toString();
+        }
+        getPreferences(MODE_PRIVATE).edit().putString(type + ":" + trackScope, value).apply();
+    }
+    private int preferredTrack(ArrayList<MediaPlayer.TrackDescription> tracks, String choice) {
+        try {
+            JSONArray saved = new JSONArray(choice);
+            String name = saved.getString(0);
+            int occurrence = saved.getInt(1);
+            for (MediaPlayer.TrackDescription track : tracks)
+                if (name.equals(trackName(track)) && occurrence-- == 0) return track.id;
+        } catch (JSONException ignored) { }
+        return -1;
+    }
+    private void restorePreferredTracks() {
+        if (preferredAudio != null) {
+            int id = preferredTrack(audioTracks(), preferredAudio);
+            if (id >= 0 && player.getAudioTrack() != id) player.setAudioTrack(id);
+        }
+        if (preferredSubtitle != null) {
+            ArrayList<MediaPlayer.TrackDescription> tracks = subtitleTracks();
+            boolean off = "off".equals(preferredSubtitle);
+            int id = off ? -1 : preferredTrack(tracks, preferredSubtitle);
+            if (!tracks.isEmpty() && (off || id >= 0) && player.getSpuTrack() != id) player.setSpuTrack(id);
+        }
     }
     private String format(long ms) { long sec = ms / 1000; return sec >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", sec/3600, sec/60%60, sec%60) : String.format(java.util.Locale.ROOT, "%d:%02d", sec/60, sec%60); }
     private void publish(boolean closed, String error) {

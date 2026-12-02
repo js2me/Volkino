@@ -132,7 +132,7 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(playerUpdates, updates, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(playerUpdates, updates);
         web.addJavascriptInterface(new Object() {
-            @JavascriptInterface public void play(String path, String title, double position, int step, String token, String episodes) {
+            @JavascriptInterface public void play(String path, String title, double position, int step, String token, String episodes, String trackScope) {
                 handler.post(() -> {
                     if (destroyed || !loaded || !local(Uri.parse(web.getUrl()))) return;
                     Uri uri = Uri.parse(path);
@@ -142,6 +142,7 @@ public final class MainActivity extends Activity {
                     intent.putExtra("url", origin + path); intent.putExtra("title", title);
                     intent.putExtra("position", (long)(Math.max(0, position) * 1000));
                     intent.putExtra("step", step); intent.putExtra("token", token); intent.putExtra("episodes", episodes);
+                    intent.putExtra("trackScope", trackScope);
                     startActivity(intent);
                 });
             }
