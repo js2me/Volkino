@@ -58,11 +58,14 @@ test('player options cycle fit modes without pausing or seeking and skip unavail
 test('fit follows video metadata, video size changes and screen dimensions',t=>{
  const h=boot(t);h.root.clientWidth=1920;h.root.clientHeight=1080;h.play();h.player.cycleFit();assert.equal(h.video.style.transform,'scale(1, 1)');h.video.videoWidth=2880;h.video.videoHeight=1080;h.video.emit('loadedmetadata');assert.equal(h.video.style.transform,'scale(1.5, 1.5)');h.player.cycleFit();assert.equal(h.video.style.transform,'scale(1, 1.5)');h.video.videoWidth=1440;h.video.videoHeight=1080;h.video.emit('resize');assert.equal(h.video.style.transform,'scale(1.3333333333333333, 1)');h.root.clientWidth=1440;h.player.updateOptions();assert.equal(h.video.style.transform,'scale(1, 1)');
 });
-test('audio tracks wrap; Back closes settings before leaving the player',t=>{
- const h=boot(t);h.play();h.video.audioTracks=[{enabled:true,label:'Russian'},{enabled:false,label:'Original'}];h.player.updateOptions();h.player.audioTrack();assert.equal(h.video.audioTracks[1].enabled,true);assert.equal(h.video.audioTracks[0].enabled,false);h.player.audioTrack();assert.equal(h.video.audioTracks[0].enabled,true);h.key(38);h.key(461);assert.ok(h.player.playing);assert.equal(h.player.optionsOpen,false);
+test('audio selects a specific track, the yellow shortcut wraps, and Back closes settings',t=>{
+ const h=boot(t);h.play();h.video.audioTracks=[{enabled:true,label:'Russian'},{enabled:false,label:'Dub'},{enabled:false,label:'Original'}];
+ h.player.updateOptions();assert.deepEqual(h.player.audioOptions.map(track=>track.label),['Russian','Dub','Original']);
+ h.player.chooseAudioTrack(2);assert.deepEqual(h.video.audioTracks.map(track=>track.enabled),[false,false,true]);assert.equal(h.player.audioSelection,2);
+ h.key(405);assert.equal(h.player.audioSelection,0);h.key(38);h.key(461);assert.ok(h.player.playing);assert.equal(h.player.optionsOpen,false);
 });
 test('track switching failures keep playback running and episode changes close options',t=>{
- const h=boot(t);h.play();h.video.audioTracks=[{enabled:true},{}];Object.defineProperty(h.video.audioTracks[1],'enabled',{set(){throw new Error('Unsupported');}});h.player.audioTrack();assert.ok(h.player.playing);assert.match(h.app.toastText,/не поддерживает/);h.key(38);h.player.selectFile(files[1]);assert.equal(h.player.optionsOpen,false);
+ const h=boot(t);h.play();h.video.audioTracks=[{enabled:true},{}];Object.defineProperty(h.video.audioTracks[1],'enabled',{set(){throw new Error('Unsupported');}});h.player.updateOptions();h.player.chooseAudioTrack(1);assert.ok(h.player.playing);assert.equal(h.player.audioSelection,0);assert.match(h.app.toastText,/не поддерживает/);h.key(38);h.player.selectFile(files[1]);assert.equal(h.player.optionsOpen,false);
 });
 test('native Android playback bypasses video, preserves resume and saves progress',t=>{
  const calls=[];const h=boot(t,[],{play(...args){calls.push(args);}});h.player.play(files[0],125);h.advance(100);assert.equal(calls[0][2],125);assert.equal(calls[0][3],30);assert.equal(h.video.src,'');const token=calls[0][4];h.player.nativePlayback({token:'stale',position:10,duration:1000,closed:true});assert.ok(h.player.playing);h.player.nativePlayback({token,position:300,duration:1000,closed:true});assert.equal(h.player.playing,null);assert.equal(h.app.history()[0].position,300);
@@ -82,26 +85,27 @@ test('native episode picker receives siblings and saves outgoing progress before
  const calls=[];const h=boot(t,[item(2,230)],{play(...args){calls.push(args);}});h.player.play(files[0]);h.advance(100);const token=calls[0][4];assert.deepEqual(JSON.parse(calls[0][5]).map(f=>f.id),[1,2]);h.player.nativePlayback({token,position:180,duration:1000,closed:true,nextFileId:2});h.advance(100);assert.equal(calls[1][2],230);assert.equal(calls[0][6],'torrent:'+hash);assert.equal(calls[1][6],calls[0][6]);assert.equal(h.app.history().find(f=>f.fileId===1).position,180);
 });
 
-test('subtitles cycle from off through languages and back to off without affecting playback or metadata',t=>{
+test('subtitles select a track or off without affecting playback or metadata',t=>{
  const h=boot(t);h.play();h.video.currentTime=123;h.video.paused=true;
  h.video.textTracks=[{kind:'metadata',mode:'hidden'},
  {kind:'subtitles',label:'Русские',language:'ru',mode:'disabled'},
  {kind:'captions',label:'English SDH',language:'en',mode:'disabled'}];
  h.player.updateOptions();assert.equal(h.player.subtitleDisabled,false);assert.match(h.player.subtitleLabel,/выключены/);
- h.player.subtitleTrack();assert.equal(h.video.textTracks[1].mode,'showing');assert.match(h.player.subtitleLabel,/Русские/);
- h.player.subtitleTrack();assert.equal(h.video.textTracks[1].mode,'disabled');assert.equal(h.video.textTracks[2].mode,'showing');
- h.player.subtitleTrack();assert.equal(h.video.textTracks[2].mode,'disabled');assert.match(h.player.subtitleLabel,/выключены/);
+ assert.deepEqual(h.player.subtitleOptions.map(track=>track.label),['Выключены','Русские','English SDH']);
+ h.player.subtitleTrack(1);assert.equal(h.video.textTracks[2].mode,'showing');assert.equal(h.player.subtitleSelection,1);
+ h.player.subtitleTrack(0);assert.equal(h.video.textTracks[2].mode,'disabled');assert.equal(h.video.textTracks[1].mode,'showing');assert.match(h.player.subtitleLabel,/Русские/);
+ h.player.subtitleTrack(-1);assert.equal(h.video.textTracks[1].mode,'disabled');assert.match(h.player.subtitleLabel,/выключены/);
  assert.equal(h.video.textTracks[0].mode,'hidden');assert.equal(h.video.currentTime,123);assert.equal(h.video.paused,true);
 });
 test('a single default subtitle track can be turned off; late tracks respect the current selection',t=>{
  const h=boot(t);h.play();h.video.textTracks=[{kind:'subtitles',language:'en',mode:'showing'}];
- h.player.updateOptions();assert.equal(h.player.subtitleDisabled,false);h.player.subtitleTrack();assert.equal(h.video.textTracks[0].mode,'disabled');
+ h.player.updateOptions();assert.equal(h.player.subtitleDisabled,false);h.player.subtitleTrack(-1);assert.equal(h.video.textTracks[0].mode,'disabled');
  h.video.textTracks.push({kind:'subtitles',language:'ru',mode:'showing'});h.player.updateOptions();assert.ok(h.video.textTracks.every(t=>t.mode==='disabled'));
- h.player.subtitleTrack();assert.equal(h.video.textTracks[0].mode,'showing');
+ h.player.subtitleTrack(0);assert.equal(h.video.textTracks[0].mode,'showing');
 });
 test('explicitly disabled subtitles stay off after an episode ends and when tracks arrive late',t=>{
  const h=boot(t);h.play();h.video.textTracks=[{kind:'subtitles',label:'English',mode:'showing'}];
- h.player.subtitleTrack();h.video.emit('ended');assert.equal(h.player.playing,null);
+ h.player.subtitleTrack(-1);h.video.emit('ended');assert.equal(h.player.playing,null);
  h.player.selectFile(files[1]);h.advance(100);h.video.textTracks=[];h.ready(0,'loadedmetadata');
  const track={kind:'subtitles',label:'English',mode:'showing'};h.video.textTracks=[track];h.player.updateOptions();
  assert.equal(track.mode,'disabled');assert.match(h.player.subtitleLabel,/выключены/);
@@ -109,7 +113,7 @@ test('explicitly disabled subtitles stay off after an episode ends and when trac
 test('unsupported subtitle tracks report a failure without saving a selection',t=>{
  const h=boot(t);h.play();const track={kind:'subtitles',label:'English'};h.video.textTracks=[track];
  Object.defineProperty(track,'mode',{get:()=> 'showing',set(){throw Error('Unsupported');}});
- h.player.subtitleTrack();assert.ok(h.player.playing);assert.match(h.app.toastText,/не поддерживает/);
+ h.player.subtitleTrack(-1);assert.ok(h.player.playing);assert.match(h.app.toastText,/не поддерживает/);
  assert.equal(h.stored['tw-tracks:torrent:'+hash],undefined);
  h.video.textTracks=[];h.player.updateOptions();assert.equal(h.player.subtitleDisabled,true);
 });
@@ -118,7 +122,7 @@ test('episode settings follow named tracks when they are reordered and do not le
  const audio=(label,enabled)=>({label,language:'ru',enabled});
  const sub=(label,mode='disabled')=>({kind:'subtitles',label,language:'ru',mode});
  h.video.audioTracks=[audio('Dub',true),audio('Studio',false)];
- h.video.textTracks=[sub('Full'),sub('Signs')];h.player.audioTrack();h.player.subtitleTrack();
+ h.video.textTracks=[sub('Full'),sub('Signs')];h.player.chooseAudioTrack(1);h.player.subtitleTrack(0);
  h.player.selectEpisode(files[1]);h.advance(100);
  h.video.audioTracks=[audio('Studio',false),audio('Dub',true)];
  h.video.textTracks=[sub('Signs','showing'),sub('Full')];h.ready(0,'loadedmetadata');
@@ -133,8 +137,8 @@ test('episode settings follow named tracks when they are reordered and do not le
 });
 test('missing tracks leave the defaults and the saved choice returns in a later episode',t=>{
  const h=boot(t);h.play();
- h.video.audioTracks=[{language:'ru',enabled:true},{language:'en',enabled:false}];h.player.audioTrack();
- h.video.textTracks=[{kind:'subtitles',language:'en',mode:'disabled'}];h.player.subtitleTrack();
+ h.video.audioTracks=[{language:'ru',enabled:true},{language:'en',enabled:false}];h.player.chooseAudioTrack(1);
+ h.video.textTracks=[{kind:'subtitles',language:'en',mode:'disabled'}];h.player.subtitleTrack(0);
  h.player.selectFile(files[1]);h.advance(100);
  h.video.audioTracks=[{language:'ru',enabled:true},{language:'de',enabled:false}];
  h.video.textTracks=[{kind:'subtitles',language:'ru',mode:'showing'}];h.ready(0,'loadedmetadata');
@@ -153,14 +157,14 @@ test('LG restores a saved subtitle by its metadata and remembers explicit off',t
  const h=boot(t);h.app.config={webosSubtitles:true};h.video.mediaId='first';h.play();
  const english={index:0,label:'eng',language:'eng'}, russian={index:4,label:'Русские',language:'rus'};
  const first={mediaId:'first',tracks:[english,russian],enabled:true,selected:0};
- h.reply('subtitles?',first);h.player.subtitleTrack();h.reply('subtitles',{...first,selected:4});
+ h.reply('subtitles?',first);h.player.subtitleTrack(4);assert.equal(h.player.subtitleDisabled,false);h.reply('subtitles',{...first,selected:4});
  h.player.selectFile(files[1]);h.advance(100);h.video.mediaId='second';h.ready(0,'loadedmetadata');
  const second={mediaId:'second',tracks:[{...russian,index:2},{...english,index:7}],enabled:true,selected:7};
  h.reply('subtitles?',second);
  assert.deepEqual(h.requests.find(r=>r.route==='subtitles'&&!r.settled).body,{mediaId:'second',index:2});
  h.reply('subtitles',{...second,selected:2});
  assert.match(h.player.subtitleLabel,/Русские/);
- h.player.subtitleTrack();h.reply('subtitles',second);h.player.subtitleTrack();h.reply('subtitles',{...second,enabled:false});
+ h.player.subtitleTrack(-1);h.reply('subtitles',{...second,enabled:false});
  h.player.selectFile(files[2]);h.advance(100);h.video.mediaId='third';h.ready(0,'loadedmetadata');
  h.reply('subtitles?',{...second,mediaId:'third'});
  assert.deepEqual(h.requests.find(r=>r.route==='subtitles'&&!r.settled).body,{mediaId:'third',index:-1});

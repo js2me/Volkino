@@ -74,8 +74,8 @@ public final class PlayerActivity extends Activity {
         controls.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         optionsPanel = column(); optionsPanel.setVisibility(View.GONE); top.addView(optionsPanel);
         LinearLayout optionButtons = row(optionsPanel);
-        audioButton = add(optionButtons, "Аудио: загрузка…", this::cycleAudio);
-        subtitleButton = add(optionButtons, "Субтитры: загрузка…", this::cycleSubtitles);
+        audioButton = add(optionButtons, "Аудио: загрузка…", () -> openTrackPicker(false));
+        subtitleButton = add(optionButtons, "Субтитры: загрузка…", () -> openTrackPicker(true));
         fitButton = add(optionButtons, "", () -> { fitMode = (fitMode + 1) % 3; applyFit(); });
         add(optionButtons, "Готово", () -> { optionsPanel.setVisibility(View.GONE); showControls(); });
         TextView eyebrow = label("СЕЙЧАС НА ЭКРАНЕ", 11); eyebrow.setTextColor(0xffc3c1cb);
@@ -249,23 +249,27 @@ public final class PlayerActivity extends Activity {
     }
     private void updateAudio() {
         ArrayList<MediaPlayer.TrackDescription> tracks = audioTracks();
-        String name = "Аудио: дорожки ещё не загружены";
-        for (MediaPlayer.TrackDescription track : tracks) if (track.id == player.getAudioTrack()) name = "Аудио: " + track.name;
-        audioButton.setText(name + (tracks.size() > 1 ? " · следующая" : "")); audioButton.setEnabled(tracks.size() > 1);
+        int current = trackIndex(tracks, player == null ? -1 : player.getAudioTrack());
+        String name = current >= 0 ? displayTrack(tracks, current)
+            : tracks.isEmpty() ? "дорожки ещё не загружены" : tracks.size() == 1 ? "одна дорожка" : "выбрать";
+        audioButton.setText("Аудио: " + name); audioButton.setEnabled(tracks.size() > 1);
         audioButton.setAlpha(tracks.size() > 1 ? 1f : .65f);
         updateSubtitles();
     }
     private void cycleAudio() {
         ArrayList<MediaPlayer.TrackDescription> tracks = audioTracks();
         if (tracks.size() < 2) return;
-        int current = -1; for (int i = 0; i < tracks.size(); i++) if (tracks.get(i).id == player.getAudioTrack()) current = i;
-        int index = (current + 1) % tracks.size();
-        MediaPlayer.TrackDescription next = tracks.get(index);
-        if (player.setAudioTrack(next.id)) {
+        int current = trackIndex(tracks, player.getAudioTrack());
+        chooseAudio(tracks, (current + 1) % tracks.size());
+    }
+    private void chooseAudio(ArrayList<MediaPlayer.TrackDescription> tracks, int index) {
+        if (player == null) return;
+        int id = tracks.get(index).id;
+        if (player.getAudioTrack() == id || player.setAudioTrack(id)) {
             preferredAudio = null;
             saveTrackChoice("audio", tracks, index);
-            audioButton.setText("Аудио: " + next.name + " · следующая");
-        }
+        } else Toast.makeText(this, "Не удалось переключить аудиодорожку", Toast.LENGTH_SHORT).show();
+        updateAudio();
     }
     private ArrayList<MediaPlayer.TrackDescription> subtitleTracks() {
         ArrayList<MediaPlayer.TrackDescription> subtitles = new ArrayList<>();
@@ -275,25 +279,60 @@ public final class PlayerActivity extends Activity {
     }
     private void updateSubtitles() {
         ArrayList<MediaPlayer.TrackDescription> tracks = subtitleTracks();
-        String name = "Субтитры: выключены";
-        for (MediaPlayer.TrackDescription track : tracks) if (track.id == player.getSpuTrack()) name = "Субтитры: " + track.name;
-        subtitleButton.setText(tracks.isEmpty() ? "Субтитры: нет дорожек" : name + " · переключить");
+        int current = trackIndex(tracks, player == null ? -1 : player.getSpuTrack());
+        String name = current >= 0 ? displayTrack(tracks, current) : tracks.isEmpty() ? "нет дорожек" : "выключены";
+        subtitleButton.setText("Субтитры: " + name);
         subtitleButton.setEnabled(!tracks.isEmpty());
         subtitleButton.setAlpha(tracks.isEmpty() ? .65f : 1f);
     }
-    private void cycleSubtitles() {
-        ArrayList<MediaPlayer.TrackDescription> tracks = subtitleTracks();
-        if (tracks.isEmpty()) return;
-        int current = -1;
-        for (int i = 0; i < tracks.size(); i++) if (tracks.get(i).id == player.getSpuTrack()) current = i;
-        int index = current + 1 < tracks.size() ? current + 1 : -1;
+    private void chooseSubtitles(ArrayList<MediaPlayer.TrackDescription> tracks, int index) {
+        if (player == null) return;
         int next = index < 0 ? -1 : tracks.get(index).id;
-        if (!player.setSpuTrack(next)) Toast.makeText(this, "Не удалось переключить субтитры", Toast.LENGTH_SHORT).show();
-        else {
+        if (player.getSpuTrack() == next || player.setSpuTrack(next)) {
             preferredSubtitle = null;
             saveTrackChoice("subtitles", tracks, index);
-        }
+        } else Toast.makeText(this, "Не удалось переключить субтитры", Toast.LENGTH_SHORT).show();
         updateSubtitles();
+    }
+    private int trackIndex(ArrayList<MediaPlayer.TrackDescription> tracks, int id) {
+        for (int i = 0; i < tracks.size(); i++) if (tracks.get(i).id == id) return i;
+        return -1;
+    }
+    private String displayTrack(ArrayList<MediaPlayer.TrackDescription> tracks, int index) {
+        String name = tracks.get(index).name;
+        return TextUtils.isEmpty(name) ? "Дорожка " + (index + 1) : name;
+    }
+    private void openTrackPicker(boolean subtitles) {
+        ArrayList<MediaPlayer.TrackDescription> tracks = subtitles ? subtitleTracks() : audioTracks();
+        if (player == null || tracks.size() < (subtitles ? 1 : 2)) return;
+        Button trigger = subtitles ? subtitleButton : audioButton;
+        int offset = subtitles ? 1 : 0;
+        CharSequence[] labels = new CharSequence[tracks.size() + offset];
+        if (subtitles) labels[0] = "Выключены";
+        for (int i = 0; i < tracks.size(); i++) labels[i + offset] = displayTrack(tracks, i);
+        int current = trackIndex(tracks, subtitles ? player.getSpuTrack() : player.getAudioTrack());
+        int checked = current + offset;
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(subtitles ? "Субтитры" : "Аудиодорожка")
+            .setSingleChoiceItems(labels, checked, (list, which) -> {
+                if (subtitles) chooseSubtitles(tracks, which - offset);
+                else chooseAudio(tracks, which);
+                list.dismiss();
+            })
+            .create();
+        dialog.setOnShowListener(ignored -> {
+            ListView list = dialog.getListView();
+            if (!list.isInTouchMode()) {
+                list.requestFocus();
+                list.setSelection(Math.max(0, checked));
+            }
+        });
+        dialog.setOnDismissListener(ignored -> trigger.post(() -> {
+            if (isFinishing() || optionsPanel.getVisibility() != View.VISIBLE) return;
+            showControls();
+            if (!trigger.requestFocus() && !trigger.isInTouchMode()) fitButton.requestFocus();
+        }));
+        dialog.show();
     }
     private String trackName(MediaPlayer.TrackDescription track) {
         return track.name == null ? "" : track.name.trim().toLowerCase(Locale.ROOT);

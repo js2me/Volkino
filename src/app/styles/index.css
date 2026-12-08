@@ -1644,6 +1644,7 @@ aside > nav::-webkit-scrollbar-thumb {
 .player-options-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
   /* webOS Chromium 68 does not support gap in flex layouts. */
   margin: -14px 0 0 -14px;
 }
@@ -1659,6 +1660,23 @@ aside > nav::-webkit-scrollbar-thumb {
 }
 .player-options-actions .btn:disabled {
   opacity: 0.55;
+  cursor: default;
+}
+.player-track-select {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 14px 0 0 14px;
+  font-size: 15px;
+  color: var(--color-text-secondary);
+}
+.player-options-actions .player-track-select .btn {
+  margin: 6px 0 0;
+  max-width: 100%;
+  color: var(--color-text);
+  cursor: pointer;
+}
+.player-options-actions .player-track-select .btn:disabled {
   cursor: default;
 }
 #player-options .player-options-hint {

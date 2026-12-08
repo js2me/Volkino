@@ -9,7 +9,12 @@ export interface RemoteSelectPayload {
 }
 
 export class RemoteSelectVM extends VM<RemoteSelectPayload> {
-  readonly options: { label: string; index: number; disabled: boolean }[];
+  readonly options: {
+    label: string;
+    value: string;
+    index: number;
+    disabled: boolean;
+  }[];
   readonly title: string;
   activeIndex: number;
 
@@ -18,6 +23,7 @@ export class RemoteSelectVM extends VM<RemoteSelectPayload> {
     const select = this.payload.select;
     this.options = Array.from(select.options).map((option, index) => ({
       label: option.text,
+      value: option.value,
       index,
       disabled: option.disabled,
     }));
@@ -81,11 +87,26 @@ export class RemoteSelectVM extends VM<RemoteSelectPayload> {
   }
 
   choose(index = this.activeIndex) {
-    if (!this.options[index] || this.options[index].disabled) return;
+    const choice = this.options[index];
+    if (!choice || choice.disabled) return;
     const select = this.payload.select;
-    const changed = select.selectedIndex !== index;
-    select.selectedIndex = index;
-    if (changed) select.dispatchEvent(new Event('change', { bubbles: true }));
+    // The underlying list may update while the picker is open.
+    const atIndex = select.options[index];
+    const option =
+      atIndex?.value === choice.value
+        ? atIndex
+        : Array.from(select.options).find(
+            ({ value }) => value === choice.value,
+          );
+    if (
+      !select.disabled &&
+      option &&
+      !option.disabled &&
+      select.selectedIndex !== option.index
+    ) {
+      select.selectedIndex = option.index;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
     this.payload.close();
   }
 }

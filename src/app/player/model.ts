@@ -24,6 +24,11 @@ interface AudioTrack {
   label: string;
   language: string;
 }
+export interface TrackOption {
+  id: number;
+  label: string;
+  disabled?: boolean;
+}
 type TrackVideo = HTMLVideoElement & {
   audioTracks?: ArrayLike<AudioTrack> & EventTarget;
   mediaId?: string;
@@ -40,6 +45,13 @@ interface NativeSubtitles {
   enabled: boolean | null;
   selected: number | null;
 }
+const NO_TRACK = -2;
+const SUBTITLES_OFF = -1;
+const unavailableTrack: TrackOption = {
+  id: NO_TRACK,
+  label: 'Нет доступных дорожек',
+  disabled: true,
+};
 interface Playback {
   file: MediaFile;
   download?: DownloadItem;
@@ -72,9 +84,11 @@ export class PlayerVM extends VM {
   position = 0;
   duration = 0;
   fitIndex = 0;
-  audioLabel = '';
+  audioOptions = [unavailableTrack];
+  audioSelection = NO_TRACK;
   audioDisabled = true;
-  subtitleLabel = 'Субтитры: нет дорожек';
+  subtitleOptions = [unavailableTrack];
+  subtitleSelection = NO_TRACK;
   subtitleDisabled = true;
   subtitleText = '';
   private subtitleCues: { start: number; end: number; text: string }[] = [];
@@ -127,58 +141,60 @@ export class PlayerVM extends VM {
   constructor(params: ViewModelParams) {
     super(params);
     this.globals.player = this;
-    makeObservable<
+    makeObservable<this, 'startVideo' | 'recoverAudio' | 'nativeSubtitles'>(
       this,
-      'startVideo' | 'recoverAudio' | 'nativeSubtitles' | 'subtitleBusy'
-    >(this, {
-      startVideo: action.bound,
-      recoverAudio: action.bound,
-      playing: observable.ref,
-      visible: observable,
-      overlay: observable,
-      optionsOpen: observable,
-      episodesOpen: observable,
-      episodeFiles: observable.ref,
-      episodeIndex: observable,
-      status: observable,
-      audioStatus: observable,
-      backVisible: observable,
-      paused: observable,
-      position: observable,
-      duration: observable,
-      fitIndex: observable,
-      audioLabel: observable,
-      audioDisabled: observable,
-      subtitleLabel: observable,
-      subtitleDisabled: observable,
-      subtitleText: observable,
-      nativeSubtitles: observable.ref,
-      subtitleBusy: observable,
-      audioFixMode: observable,
-      play: action.bound,
-      stop: action.bound,
-      toggle: action.bound,
-      showOverlay: action.bound,
-      hideOverlay: action.bound,
-      openOptions: action.bound,
-      closeOptions: action.bound,
-      openEpisodes: action.bound,
-      closeEpisodes: action.bound,
-      selectEpisode: action.bound,
-      cycleFit: action.bound,
-      audioTrack: action.bound,
-      subtitleTrack: action.bound,
-      cycleAudioFix: action.bound,
-      onMedia: action.bound,
-      onPointer: action.bound,
-      onVideoClick: action.bound,
-      onMouseMove: action.bound,
-      keyDown: action.bound,
-      keyUp: action.bound,
-      updateOptions: action.bound,
-      renderPosition: action.bound,
-      nativePlayback: action.bound,
-    });
+      {
+        startVideo: action.bound,
+        recoverAudio: action.bound,
+        playing: observable.ref,
+        visible: observable,
+        overlay: observable,
+        optionsOpen: observable,
+        episodesOpen: observable,
+        episodeFiles: observable.ref,
+        episodeIndex: observable,
+        status: observable,
+        audioStatus: observable,
+        backVisible: observable,
+        paused: observable,
+        position: observable,
+        duration: observable,
+        fitIndex: observable,
+        audioOptions: observable.ref,
+        audioSelection: observable,
+        audioDisabled: observable,
+        subtitleOptions: observable.ref,
+        subtitleSelection: observable,
+        subtitleDisabled: observable,
+        subtitleText: observable,
+        nativeSubtitles: observable.ref,
+        audioFixMode: observable,
+        play: action.bound,
+        stop: action.bound,
+        toggle: action.bound,
+        showOverlay: action.bound,
+        hideOverlay: action.bound,
+        openOptions: action.bound,
+        closeOptions: action.bound,
+        openEpisodes: action.bound,
+        closeEpisodes: action.bound,
+        selectEpisode: action.bound,
+        cycleFit: action.bound,
+        audioTrack: action.bound,
+        chooseAudioTrack: action.bound,
+        subtitleTrack: action.bound,
+        cycleAudioFix: action.bound,
+        onMedia: action.bound,
+        onPointer: action.bound,
+        onVideoClick: action.bound,
+        onMouseMove: action.bound,
+        keyDown: action.bound,
+        keyUp: action.bound,
+        updateOptions: action.bound,
+        renderPosition: action.bound,
+        nativePlayback: action.bound,
+      },
+    );
   }
   private listen(target: EventTarget, type: string, handler: EventListener) {
     target.addEventListener(type, handler);
@@ -727,6 +743,7 @@ export class PlayerVM extends VM {
     }, 5000);
   }
   hideOverlay() {
+    if (this.optionsOpen) this.globals.navigation?.close(false);
     this.stopTimelineTimer();
     clearTimeout(this.overlayTimer);
     this.overlayTimer = undefined;
@@ -808,6 +825,7 @@ export class PlayerVM extends VM {
   }
   closeOptions() {
     if (!this.optionsOpen) return;
+    this.globals.navigation?.close(false);
     this.optionsOpen = false;
     this.video?.focus();
     this.showOverlay();
@@ -843,7 +861,7 @@ export class PlayerVM extends VM {
       (track) => track.kind === 'subtitles' || track.kind === 'captions',
     );
   }
-  private subtitleName(track: TextTrack, index: number) {
+  private trackName(track: AudioTrack | TextTrack, index: number) {
     return track.label || track.language || 'Дорожка ' + (index + 1);
   }
   private stopSubtitleOverlay() {
@@ -975,28 +993,12 @@ export class PlayerVM extends VM {
           : track.label,
     }));
   }
-  private cycleNativeSubtitles() {
-    const state = this.nativeSubtitles;
-    if (!state?.tracks.length) return;
-    const selected = state.tracks.findIndex((t) => t.index === state.selected);
-    // Unknown native default: the first press explicitly switches subtitles off.
-    const next =
-      state.enabled === null
-        ? -1
-        : state.enabled === false
-          ? state.tracks[0].index
-          : selected + 1 < state.tracks.length
-            ? state.tracks[selected + 1].index
-            : -1;
-    this.setNativeSubtitles(next, true);
-  }
   private setNativeSubtitles(next: number, manual: boolean) {
     const state = this.nativeSubtitles;
     const current = this.playing;
     const video = this.video;
     if (!state || !current || this.subtitleBusy) return;
     this.subtitleBusy = true;
-    this.updateOptions();
     this.globals.api<NativeSubtitles>(
       'subtitles',
       { mediaId: state.mediaId, index: next },
@@ -1034,16 +1036,30 @@ export class PlayerVM extends VM {
       }),
     );
   }
-  subtitleTrack() {
+  get subtitleLabel() {
+    const option = this.subtitleOptions.find(
+      (track) => track.id === this.subtitleSelection,
+    );
+    return (
+      'Субтитры: ' +
+      (this.subtitleSelection === SUBTITLES_OFF ? 'выключены' : option?.label)
+    );
+  }
+  subtitleTrack(next: number) {
     const playback = this.playing;
     if (!playback) return;
     const tracks = this.subtitleTracks;
     if (!tracks.length) {
-      this.cycleNativeSubtitles();
+      const native = this.nativeSubtitles;
+      if (
+        native?.tracks.length &&
+        (next === SUBTITLES_OFF ||
+          native.tracks.some(({ index }) => index === next))
+      )
+        this.setNativeSubtitles(next, true);
       return;
     }
-    const current = tracks.findIndex((track) => track.mode === 'showing');
-    const next = current + 1 < tracks.length ? current + 1 : -1;
+    if (next !== SUBTITLES_OFF && !tracks[next]) return;
     if (this.selectSubtitles(tracks, next)) {
       this.failedSubtitleRestore = undefined;
       this.saveTrackPreferences(playback, {
@@ -1151,46 +1167,58 @@ export class PlayerVM extends VM {
     this.restoreTracks(tracks, subtitles);
     const index = tracks.findIndex((track) => track.enabled);
     this.audioDisabled = tracks.length < 2;
-    this.audioLabel = !tracks.length
-      ? 'Аудио: выбор недоступен на этом устройстве'
-      : tracks.length === 1
-        ? 'Аудио: одна дорожка'
-        : 'Аудио: ' +
-          (index >= 0
-            ? tracks[index].label ||
-              tracks[index].language ||
-              'Дорожка ' + (index + 1)
-            : 'выбрать') +
-          ' · OK — следующая';
-    const selectedSubtitle = subtitles.findIndex(
-      (track) => track.mode === 'showing',
-    );
-    this.subtitleDisabled = !subtitles.length;
-    this.subtitleLabel = !subtitles.length
-      ? 'Субтитры: нет доступных дорожек'
-      : 'Субтитры: ' +
-        (selectedSubtitle < 0
-          ? 'выключены'
-          : this.subtitleName(subtitles[selectedSubtitle], selectedSubtitle)) +
-        ' · OK — переключить';
+    this.audioOptions = tracks.map((track, id) => ({
+      id,
+      label: this.trackName(track, id),
+    }));
+    this.audioSelection = index >= 0 ? index : NO_TRACK;
+    if (!tracks.length) this.audioOptions = [unavailableTrack];
+    else if (index < 0)
+      this.audioOptions.unshift({
+        id: NO_TRACK,
+        label: 'Не выбрана',
+        disabled: true,
+      });
+
+    const off = { id: SUBTITLES_OFF, label: 'Выключены' };
     const native = this.nativeSubtitles;
-    if (!subtitles.length && native?.tracks.length) {
-      this.subtitleDisabled = this.subtitleBusy;
-      this.subtitleLabel =
-        native.enabled === null
-          ? 'Субтитры: авто · OK — выключить'
-          : native.enabled === false
-            ? 'Субтитры: выключены · OK — включить'
-            : 'Субтитры: ' +
-              (native.tracks.find((t) => t.index === native.selected)?.label ||
-                'включены') +
-              ' · OK — переключить';
+    this.subtitleDisabled = !subtitles.length && !native?.tracks.length;
+    if (subtitles.length) {
+      this.subtitleSelection = subtitles.findIndex((t) => t.mode === 'showing');
+      this.subtitleOptions = [
+        off,
+        ...subtitles.map((track, id) => ({
+          id,
+          label: this.trackName(track, id),
+        })),
+      ];
+    } else if (native?.tracks.length) {
+      const selected = native.tracks.find(
+        (track) => track.index === native.selected,
+      );
+      this.subtitleSelection =
+        native.enabled === false
+          ? SUBTITLES_OFF
+          : native.enabled === true && selected
+            ? selected.index
+            : NO_TRACK;
+      this.subtitleOptions = [
+        ...(this.subtitleSelection === NO_TRACK
+          ? [{ id: NO_TRACK, label: 'Авто', disabled: true }]
+          : []),
+        off,
+        ...native.tracks.map(({ index: id, label }) => ({ id, label })),
+      ];
+    } else {
+      this.subtitleSelection = NO_TRACK;
+      this.subtitleOptions = [unavailableTrack];
     }
     this.applyFit();
     if (
       this.optionsOpen &&
-      this.audioDisabled &&
-      document.activeElement?.id === 'player-audio'
+      ((this.audioDisabled && document.activeElement?.id === 'player-audio') ||
+        (this.subtitleDisabled &&
+          document.activeElement?.id === 'player-subtitles'))
     )
       document.getElementById('player-fit')?.focus();
   }
@@ -1205,14 +1233,18 @@ export class PlayerVM extends VM {
       return;
     }
     const index = tracks.findIndex((track) => track.enabled);
-    const next = (index + 1) % tracks.length;
+    this.chooseAudioTrack((index + 1) % tracks.length);
+  }
+  chooseAudioTrack(next: number) {
+    const current = this.playing;
+    if (!current) return;
+    const tracks = Array.from(this.video.audioTracks || []);
+    if (!tracks[next]) return;
     if (this.selectAudio(tracks, next)) {
       this.failedAudioRestore = undefined;
       this.saveTrackPreferences(current, { audio: trackChoice(tracks, next) });
       this.updateOptions();
-      this.globals.toast(
-        'Аудио: ' + (tracks[next].label || tracks[next].language || next + 1),
-      );
+      this.globals.toast('Аудио: ' + this.trackName(tracks[next], next));
     } else {
       this.globals.toast(
         'Устройство не поддерживает переключение этой аудиодорожки',
@@ -1478,14 +1510,14 @@ export class PlayerVM extends VM {
       }
       if (code === 37 || code === 39) {
         event.preventDefault();
-        const buttons = [
-            ...this.root!.querySelectorAll<HTMLButtonElement>(
-              '#player-options button',
-            ),
-          ].filter((b) => !b.disabled),
-          index = buttons.indexOf(active as HTMLButtonElement);
-        buttons[
-          (index + (code === 37 ? -1 : 1) + buttons.length) % buttons.length
+        const controls = [
+            ...this.root!.querySelectorAll<
+              HTMLButtonElement | HTMLSelectElement
+            >('#player-options button, #player-options select'),
+          ].filter((control) => !control.disabled),
+          index = controls.findIndex((control) => control === active);
+        controls[
+          (index + (code === 37 ? -1 : 1) + controls.length) % controls.length
         ]?.focus();
         return;
       }

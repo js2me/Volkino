@@ -1,6 +1,46 @@
 import { For } from 'solid-js';
 import { withViewModel } from 'mobx-view-model-solid';
-import { PlayerVM } from './model';
+import { PlayerVM, type TrackOption } from './model';
+
+function PlayerTrackSelect(props: {
+  id: string;
+  label: string;
+  options: TrackOption[];
+  selection: number;
+  disabled: boolean;
+  choose(id: number): void;
+}) {
+  return (
+    <div class="player-track-select">
+      <label for={props.id}>{props.label}</label>
+      <select
+        id={props.id}
+        class="btn"
+        aria-haspopup="listbox"
+        aria-expanded="false"
+        disabled={props.disabled}
+        onChange={(event) => {
+          const select = event.currentTarget;
+          props.choose(Number(select.value));
+          // A native decoder may reject the change or apply it asynchronously.
+          select.value = String(props.selection);
+        }}
+      >
+        <For each={props.options}>
+          {(option) => (
+            <option
+              value={option.id}
+              selected={option.id === props.selection}
+              disabled={option.disabled}
+            >
+              {option.label}
+            </option>
+          )}
+        </For>
+      </select>
+    </div>
+  );
+}
 
 export const Player = withViewModel(PlayerVM, ({ model }) => (
   <div
@@ -32,22 +72,22 @@ export const Player = withViewModel(PlayerVM, ({ model }) => (
         aria-label="Настройки воспроизведения"
       >
         <div class="player-options-actions">
-          <button
+          <PlayerTrackSelect
             id="player-audio"
-            class="btn"
+            label="Аудиодорожка"
+            options={model.audioOptions}
+            selection={model.audioSelection}
             disabled={model.audioDisabled}
-            onClick={model.audioTrack}
-          >
-            {model.audioLabel}
-          </button>
-          <button
+            choose={model.chooseAudioTrack}
+          />
+          <PlayerTrackSelect
             id="player-subtitles"
-            class="btn"
+            label="Субтитры"
+            options={model.subtitleOptions}
+            selection={model.subtitleSelection}
             disabled={model.subtitleDisabled}
-            onClick={model.subtitleTrack}
-          >
-            {model.subtitleLabel}
-          </button>
+            choose={model.subtitleTrack}
+          />
           <button
             id="player-audio-fix"
             class="btn"
@@ -68,7 +108,8 @@ export const Player = withViewModel(PlayerVM, ({ model }) => (
           </button>
         </div>
         <p class="player-options-hint">
-          ← → — выбрать · OK — переключить · ↓ / BACK — закрыть
+          ← → — выбрать настройку · OK — открыть или изменить · ↓ / BACK —
+          закрыть
         </p>
       </div>
       <span class="eyebrow">СЕЙЧАС НА ЭКРАНЕ</span>

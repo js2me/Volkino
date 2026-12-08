@@ -24,6 +24,47 @@ async function play(page) {
   await expect.poll(() => page.locator('#video').evaluate(video => video.currentTime)).toBeGreaterThan(.1);
 }
 
+test('playback audio picker opens with OK or click and restores focus without cycling tracks', async ({ page }) => {
+  await page.goto('/');
+  await play(page);
+  const video = page.locator('#video');
+  // Chromium does not expose audioTracks for the fixture. Supply the media API used on TV.
+  await video.evaluate(element => {
+    Object.defineProperty(element, 'audioTracks', { value: [
+      { label: 'Дубляж', enabled: true },
+      { label: 'Комментатор', enabled: false },
+      { label: 'Оригинал', enabled: false },
+    ] });
+    element.addTextTrack('subtitles', 'Русские', 'ru');
+  });
+  const tracks = () => video.evaluate(element => element.audioTracks.map(track => track.enabled));
+  const select = page.locator('#player-audio');
+  const dialog = page.getByRole('dialog');
+  const option = name => dialog.getByRole('option', { name, exact: true });
+
+  await page.keyboard.press('ArrowUp');
+  await expect(select).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(option('Дубляж')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(option('Комментатор')).toBeFocused();
+  expect(await tracks()).toEqual([true, false, false]);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(select).toBeFocused();
+  expect(await tracks()).toEqual([true, false, false]);
+
+  await select.click();
+  await expect(option('Дубляж')).toBeFocused();
+  await option('Оригинал').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(select).toBeFocused();
+  expect(await tracks()).toEqual([false, false, true]);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#player-subtitles')).toBeFocused();
+  expect(await video.evaluate(element => element.paused)).toBe(false);
+});
+
 test('real DSP reduces the loud/quiet gap; night is stronger and peaks have headroom', async ({ page }) => {
   await page.goto('/');
   const levels = await page.evaluate(async () => {
