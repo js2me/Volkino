@@ -47,6 +47,27 @@ test('search retries errors, sorts results and retains them after opening a torr
   expect(attempts).toBe(2);
 });
 
+test('opening search from the menu or home clears the previous search', async ({ page }) => {
+  await page.route('**/api/search?**', route => route.fulfill({ json: { results: [
+    { title: 'Найденная раздача', magnet: 'magnet:?xt=urn:btih:test', size: 1000, seeders: 10, tracker: 'Demo', quality: '720p' },
+  ] } }));
+  await open(page);
+  const menuSearch = page.locator('#nav-search');
+  const homeSearch = page.getByRole('button', { name: 'Поиск по названию' });
+  const input = page.locator('#query');
+
+  await menuSearch.click();
+  for (const openSearch of [homeSearch, menuSearch]) {
+    await input.fill('Тест');
+    await input.press('Enter');
+    await expect(page.locator('#search-results .torrent')).toContainText('Найденная раздача');
+    await page.locator('#nav-home').click();
+    await openSearch.click();
+    await expect(input).toHaveValue('');
+    await expect(page.locator('#search-results')).toContainText('От названия до первого кадра.');
+  }
+});
+
 test('server torrents retries failures and ignores responses after leaving the screen', async ({ page }) => {
   let attempts = 0, pending;
   await page.route('**/api/torrents', route => {

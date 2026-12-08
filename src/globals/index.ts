@@ -265,6 +265,11 @@ export class Globals {
   }
   navigate(view: View) {
     this.searchFromDetail = false;
+    if (view === 'search') {
+      this.state.query = '';
+      this.state.results = [];
+      this.state.searchStatus = null;
+    }
     if (this.startupPending) {
       this.requestedStartView = view;
       return;
@@ -332,8 +337,7 @@ export class Globals {
     return current ? 'Начало просмотра' : 'Не смотрели';
   }
   search() {
-    this.searchFromDetail = false;
-    this.change('search');
+    this.navigate('search');
   }
   openItem(item: CatalogItem, origin: 'home' | 'catalog') {
     this.detailOrigin = origin;
