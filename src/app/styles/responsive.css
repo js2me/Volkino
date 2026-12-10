@@ -51,13 +51,9 @@ html[data-device="tablet"] .player-control-row > span:last-child {
   html:not([data-device="tv"]) .brand {
     margin: 0 0 20px;
   }
-  html:not([data-device="tv"]) .brand-mark {
-    width: 46px;
-    height: 46px;
-    margin-right: 8px;
-  }
+
   html:not([data-device="tv"]) .brand strong {
-    font-size: 14px;
+    font-size: 29px;
   }
   html:not([data-device="tv"]) .nav {
     padding: 12px 8px;
@@ -165,26 +161,38 @@ html[data-device="tablet"] .player-control-row > span:last-child {
   }
 }
 
-/* A scrolling tab bar leaves the full screen width for the active page. */
+#catalog-filter-toggle {
+  display: none;
+}
+
+/* Keep the scrolling navigation within thumb reach on narrow screens. */
 @media (max-width: 850px) {
   html:not([data-device="tv"]) body {
     height: 100dvh;
     font-size: 16px;
+  }
+  html:not([data-device="tv"]) #catalog-filter-toggle {
+    display: inline-block;
+    margin-bottom: 12px;
+  }
+  html:not([data-device="tv"]) #catalog-filter-panel:not(.expanded) {
+    display: none;
   }
   html:not([data-device="tv"]) #shell {
     flex-direction: column;
     min-height: 0;
   }
   html:not([data-device="tv"]) aside {
+    order: 1;
     flex-direction: row;
     align-items: center;
     width: 100%;
-    padding: 10px 12px;
-    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    padding: 6px 12px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
     padding-left: calc(12px + env(safe-area-inset-left, 0px));
     padding-right: calc(12px + env(safe-area-inset-right, 0px));
     border-right: 0;
-    border-bottom: 1px solid var(--color-border);
+    border-top: 1px solid var(--color-border);
     overflow: hidden;
   }
   html:not([data-device="tv"]) aside .brand,
@@ -224,9 +232,10 @@ html[data-device="tablet"] .player-control-row > span:last-child {
   html:not([data-device="tv"]) main {
     min-height: 0;
     padding: 20px 16px;
+    padding-top: calc(20px + env(safe-area-inset-top, 0px));
     padding-left: calc(16px + env(safe-area-inset-left, 0px));
     padding-right: calc(16px + env(safe-area-inset-right, 0px));
-    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+
     scroll-padding: 12px;
   }
   html:not([data-device="tv"]) h2 {
@@ -271,14 +280,6 @@ html[data-device="tablet"] .player-control-row > span:last-child {
   }
   html:not([data-device="tv"]) .field small {
     font-size: 14px;
-  }
-  html:not([data-device="tv"]) .home-intro {
-    flex-wrap: wrap;
-    margin-top: 0;
-  }
-  html:not([data-device="tv"]) .home-intro p {
-    max-width: 100%;
-    margin-bottom: 12px;
   }
   html:not([data-device="tv"]) .home-section h2 {
     font-size: 22px;

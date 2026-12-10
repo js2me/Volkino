@@ -1,6 +1,4 @@
-Tool: OpenAI ImageGen (built-in), edit mode.
-Input: brand-reference.jpg
-Output: logo.png
-Transparent background: false
+Tool: OpenAI ImageGen (built-in), generate mode.
+Output: logo.png, single mint ink on a transparent square.
 
-Edit target: supplied VOLKINO brand image. Make a precise square crop of ONLY the central emblem: howling teal/navy/ice-white wolf sitting in front of the luminous icy moon with curved filmstrip and cyan outlined screen behind it. Remove ALL text by excluding the top title and Russian tagline from the crop. Crop roughly the region x=405..980, y=245..700 of the original 1408x768, then frame this emblem in a square with very tight dark navy margins. Preserve the EXACT original wolf anatomy, silhouette, moon, filmstrip, screen rectangle, original drawn details, original cyan glow and navy colors. This is a cropping/framing task, not a redesign: do not invent, redraw, change the wolf, or add detail or lettering. The entire wolf from muzzle to paws and tail must fit. Background dark navy sampled from the existing immediate background. Output square high resolution logo asset with NO text.
+Design a single minimalist emblem for VolKino, an independent cinema app. One solid pale mint (#a8dfc1) silhouette of a wolf's head in side profile, facing right, with a gently raised muzzle, long sloped forehead, pointed ear, and boldly cut angular nape. A single generous negative-space notch separates jaw and neck. Give it the restraint and distinctive proportions of a European film distributor's stamp. Make the OUTLINE do the entire job, no lines drawn inside, eyes, fur details, texture, gradients, border, moon, film reel, badge, letters or text. Avoid esports crests and shield shapes. Flat, crisp, optically centered with 12% clear margin on a transparent square canvas. Legible at 24 pixels.

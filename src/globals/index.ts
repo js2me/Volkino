@@ -32,10 +32,10 @@ import type {
 import type { PlayerVM } from '../app/player/model';
 
 const titles: Record<View, string> = {
-  home: 'Что посмотрим сегодня?',
+  home: 'Подборки',
   latest: 'Последние добавления',
   catalog: 'Каталог',
-  search: 'Что посмотрим?',
+  search: 'Поиск',
   history: 'История просмотров',
   downloads: 'Скачанное',
   torrents: 'Торренты на сервере',

@@ -91,7 +91,7 @@ export function filmixDetails(id) {
 export function poster(key) {
   const [type, id] = key.split('-');
   const item = items.find(item => item.id === `tmdb:${type}:${id}`) || items[0];
-  const hue = 185 + Number(id) * 11 % 35;
+  const hue = (23 + (Number(id) - 1) * 137 + (type === 'tv' ? 238 : 0)) % 360;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600">
     <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="hsl(${hue},45%,32%)"/><stop offset="1" stop-color="#030e23"/></linearGradient></defs>
     <rect width="400" height="600" fill="url(#bg)"/>

@@ -56,6 +56,8 @@ for (const viewport of [
       await expect(page.locator('.catalog-grid .poster-card')).toHaveCount(36);
       await fitsScreen(page);
 
+      await expect(page.locator('#catalog-type')).toBeHidden();
+      await page.getByRole('button', { name: 'Фильтры', exact: true }).tap();
       await page.locator('#catalog-type').tap();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();

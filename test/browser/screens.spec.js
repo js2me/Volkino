@@ -64,7 +64,7 @@ test('opening search from the menu or home clears the previous search', async ({
     await page.locator('#nav-home').click();
     await openSearch.click();
     await expect(input).toHaveValue('');
-    await expect(page.locator('#search-results')).toContainText('От названия до первого кадра.');
+    await expect(page.locator('#search-results')).toContainText('Поиск раздач');
   }
 });
 

@@ -30,7 +30,7 @@ public final class PlayerActivity extends Activity {
     private JSONArray episodes = new JSONArray();
     private long nextFileId = -1;
     private int fitMode;
-    private static final int TEXT = 0xfff5f2ed, ACCENT = 0xfff4bd68;
+    private static final int TEXT = 0xfff5f4ec, ACCENT = 0xffa8dfc1;
     private TextView time;
     private Button pause;
     private SeekBar timeline;
@@ -78,11 +78,9 @@ public final class PlayerActivity extends Activity {
         subtitleButton = add(optionButtons, "Субтитры: загрузка…", () -> openTrackPicker(true));
         fitButton = add(optionButtons, "", () -> { fitMode = (fitMode + 1) % 3; applyFit(); });
         add(optionButtons, "Готово", () -> { optionsPanel.setVisibility(View.GONE); showControls(); });
-        TextView eyebrow = label("СЕЙЧАС НА ЭКРАНЕ", 11); eyebrow.setTextColor(0xffc3c1cb);
-        top.addView(eyebrow);
         TextView title = label(getIntent().getStringExtra("title"), 23);
         title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END); top.addView(title);
-        status = label("Буферизация · загружаем видео…", 15); status.setTextColor(0xffc3c1cb); top.addView(status);
+        status = label("Буферизация · загружаем видео…", 15); status.setTextColor(0xffc6cec7); top.addView(status);
 
         LinearLayout bottomPanel = column(); bottomPanel.setPadding(dp(28), dp(36), dp(28), dp(18));
         bottomPanel.setClickable(true);
@@ -180,7 +178,7 @@ public final class PlayerActivity extends Activity {
         parent.addView(scroll, new LinearLayout.LayoutParams(-1, -2)); return row;
     }
     private GradientDrawable rounded(int color, boolean focus) {
-        GradientDrawable shape = new GradientDrawable(); shape.setColor(color); shape.setCornerRadius(dp(15));
+        GradientDrawable shape = new GradientDrawable(); shape.setColor(color); shape.setCornerRadius(dp(6));
         if (focus) shape.setStroke(dp(2), ACCENT); return shape;
     }
     private Button add(LinearLayout row, String text, Runnable action) {
@@ -189,9 +187,9 @@ public final class PlayerActivity extends Activity {
         button.setMinWidth(0); button.setMinimumWidth(0); button.setMinHeight(dp(54));
         button.setPadding(dp(20), dp(12), dp(20), dp(12)); button.setStateListAnimator(null);
         StateListDrawable background = new StateListDrawable();
-        background.addState(new int[]{android.R.attr.state_pressed}, rounded(0xff363024, true));
-        background.addState(new int[]{android.R.attr.state_focused}, rounded(0xff363024, true));
-        background.addState(new int[]{}, rounded(0xff292b38, false)); button.setBackground(background);
+        background.addState(new int[]{android.R.attr.state_pressed}, rounded(0xff293a32, true));
+        background.addState(new int[]{android.R.attr.state_focused}, rounded(0xff293a32, true));
+        background.addState(new int[]{}, rounded(0xff2a302c, false)); button.setBackground(background);
         button.setOnClickListener(v -> { action.run(); showControls(); });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2); params.setMargins(0, 0, dp(12), 0);
         row.addView(button, params); return button;

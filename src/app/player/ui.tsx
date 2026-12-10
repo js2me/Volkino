@@ -112,7 +112,6 @@ export const Player = withViewModel(PlayerVM, ({ model }) => (
           закрыть
         </p>
       </div>
-      <span class="eyebrow">СЕЙЧАС НА ЭКРАНЕ</span>
       <h2 id="playing-title">{model.title}</h2>
       <p id="playing-status">{model.status}</p>
       <p id="audio-mode-status" class="audio-mode-status" aria-live="polite">

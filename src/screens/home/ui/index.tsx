@@ -1,4 +1,5 @@
 import { For, Show } from 'solid-js';
+import { Portal } from 'solid-js/web';
 import { useViewModel, withViewModel } from 'mobx-view-model-solid';
 import { HomeVM } from '../model';
 import { PosterCard } from '../../../app/ui/poster-card';
@@ -33,14 +34,26 @@ export const Home = withViewModel(HomeVM, () => {
       <Show when={model.data}>
         {(data) => (
           <>
-            <div class="home-intro">
-              <p class="muted">
-                Выберите фильм или сериал — смотрите через торрент или Filmix.
-              </p>
-              <button class="btn" onClick={() => model.globals.search()}>
+            <Portal mount={document.getElementById('screen-header-tools')!}>
+              <button
+                class="btn home-intro"
+                onClick={() => model.globals.search()}
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  aria-hidden="true"
+                >
+                  <circle cx="10" cy="10" r="6.5" />
+                  <path d="m15 15 6 6" />
+                </svg>
                 Поиск по названию
               </button>
-            </div>
+            </Portal>
             <Show when={model.globals.history().length}>
               <section class="home-section home-continue">
                 <h2>Продолжить просмотр</h2>
@@ -79,14 +92,14 @@ export const Home = withViewModel(HomeVM, () => {
               </section>
             </Show>
             <For each={data().sections}>
-              {(section) => (
+              {(section, index) => (
                 <section
                   class="home-section"
+                  classList={{ 'first-collection': index() === 0 }}
                   data-media-type={section.items[0]?.type}
                 >
                   <div class="catalog-section-head">
                     <h2>{section.title}</h2>
-                    <span class="muted">{section.items.length} в подборке</span>
                   </div>
                   <div class="poster-row">
                     <For each={section.items.slice(0, 18)}>

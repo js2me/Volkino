@@ -125,7 +125,7 @@ public final class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         FrameLayout layout = new FrameLayout(this);
         web = new WebView(this); layout.addView(web);
-        status = new TextView(this); status.setText("Запускаем VolKino…"); status.setTextColor(0xffe8f7ff); status.setBackgroundColor(0xff080e19); status.setGravity(Gravity.CENTER); status.setPadding(24, 24, 24, 24);
+        status = new TextView(this); status.setText("Запускаем VolKino…"); status.setTextColor(0xfff5f4ec); status.setBackgroundColor(0xff131615); status.setGravity(Gravity.CENTER); status.setPadding(24, 24, 24, 24);
         layout.addView(status, new FrameLayout.LayoutParams(-1, -1)); setContentView(layout);
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         IntentFilter updates = new IntentFilter(PLAYER_UPDATE);

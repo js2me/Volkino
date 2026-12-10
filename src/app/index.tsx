@@ -32,21 +32,16 @@ const Application = withViewModel(AppVM, ({ model }) => {
       <div id="shell">
         <aside>
           <div class="brand">
-            <span class="brand-mark">
-              <img
-                src="/wolf.png"
-                alt="Логотип VolKino: волк и луна"
-                width="84"
-                height="84"
-              />
-            </span>
-            <strong>VOLKINO</strong>
+            <img src="/wolf.png" width="44" height="44" alt="" />
+            <strong>
+              Vol<span>Kino</span>
+            </strong>
           </div>
-          <div class="nav-label">БИБЛИОТЕКА</div>
           <nav aria-label="Основная навигация">
             <button
               id="nav-home"
               data-view="home"
+              aria-current={globals.menuView === 'home' ? 'page' : undefined}
               class={globals.menuView === 'home' ? 'nav active' : 'nav'}
               onClick={() => globals.navigate('home')}
             >
@@ -70,6 +65,7 @@ const Application = withViewModel(AppVM, ({ model }) => {
             <button
               id="nav-latest"
               data-view="latest"
+              aria-current={globals.menuView === 'latest' ? 'page' : undefined}
               class={globals.menuView === 'latest' ? 'nav active' : 'nav'}
               onClick={() => globals.navigate('latest')}
             >
@@ -94,6 +90,7 @@ const Application = withViewModel(AppVM, ({ model }) => {
             <button
               id="nav-catalog"
               data-view="catalog"
+              aria-current={globals.menuView === 'catalog' ? 'page' : undefined}
               class={globals.menuView === 'catalog' ? 'nav active' : 'nav'}
               onClick={() => globals.navigate('catalog')}
             >
@@ -120,6 +117,7 @@ const Application = withViewModel(AppVM, ({ model }) => {
             <button
               id="nav-search"
               data-view="search"
+              aria-current={globals.menuView === 'search' ? 'page' : undefined}
               class={globals.menuView === 'search' ? 'nav active' : 'nav'}
               onClick={() => globals.navigate('search')}
             >
@@ -143,6 +141,7 @@ const Application = withViewModel(AppVM, ({ model }) => {
             </button>
             <button
               data-view="history"
+              aria-current={globals.menuView === 'history' ? 'page' : undefined}
               class={globals.menuView === 'history' ? 'nav active' : 'nav'}
               onClick={() => globals.navigate('history')}
             >
@@ -166,6 +165,9 @@ const Application = withViewModel(AppVM, ({ model }) => {
             </button>
             <button
               data-view="downloads"
+              aria-current={
+                globals.menuView === 'downloads' ? 'page' : undefined
+              }
               class={globals.menuView === 'downloads' ? 'nav active' : 'nav'}
               onClick={() => globals.navigate('downloads')}
             >
@@ -187,6 +189,9 @@ const Application = withViewModel(AppVM, ({ model }) => {
             </button>
             <button
               data-view="torrents"
+              aria-current={
+                globals.menuView === 'torrents' ? 'page' : undefined
+              }
               class={globals.menuView === 'torrents' ? 'nav active' : 'nav'}
               onClick={() => globals.navigate('torrents')}
             >
@@ -211,6 +216,7 @@ const Application = withViewModel(AppVM, ({ model }) => {
             </button>
             <button
               data-view="magnet"
+              aria-current={globals.menuView === 'magnet' ? 'page' : undefined}
               class={globals.menuView === 'magnet' ? 'nav active' : 'nav'}
               onClick={() => globals.navigate('magnet')}
             >
@@ -238,6 +244,9 @@ const Application = withViewModel(AppVM, ({ model }) => {
           <div class="sidebar-bottom">
             <button
               data-view="settings"
+              aria-current={
+                globals.menuView === 'settings' ? 'page' : undefined
+              }
               aria-label="Настройки"
               class={globals.menuView === 'settings' ? 'nav active' : 'nav'}
               onClick={() => globals.navigate('settings')}

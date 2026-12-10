@@ -10,5 +10,5 @@ from PIL import Image
 root = Path(__file__).resolve().parent.parent
 with Image.open(root / 'src/app/assets/logo.png') as logo:
     for name, size in [('wolf.png', 256), ('icon.png', 120), ('icon-large.png', 256)]:
-        logo.convert('RGB').resize((size, size), Image.Resampling.LANCZOS).save(
+        logo.convert('RGBA').resize((size, size), Image.Resampling.LANCZOS).save(
             root / 'app' / name, optimize=True)

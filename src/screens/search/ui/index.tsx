@@ -80,24 +80,15 @@ export const Search = withViewModel(SearchVM, () => {
           </div>
         </Show>
       </div>
-      <div class="muted">
-        Поиск раздач · VilkaDB / Rutor / Torznab / Jacred · Воспроизведение
-        через ваш TorrServer
-      </div>
       <div id="search-results" aria-busy={model.loading}>
         <Show when={!model.searched}>
           <ScreenMessage
-            title="От названия до первого кадра."
-            text="Найдите раздачу, выберите подходящий размер и качество. TorrServer подготовит поток, а телевизор начнёт просмотр."
+            title="Поиск раздач"
+            text="Введите название или откройте пример для проверки TorrServer."
           >
             <button class="btn" onClick={() => model.search('Big Buck Bunny')}>
               Попробовать Big Buck Bunny
             </button>
-            <div class="steps">
-              <span>01 Найдите фильм</span>
-              <span>02 Выберите раздачу</span>
-              <span>03 Смотрите на ТВ</span>
-            </div>
           </ScreenMessage>
         </Show>
         <Show when={model.searched && !model.results.length}>

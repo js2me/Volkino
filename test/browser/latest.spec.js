@@ -125,7 +125,7 @@ test('compact feed changes the preview with remote focus and scrolls independent
   await page.keyboard.press('ArrowRight');
   await expect(rows.nth(11)).toBeFocused();
   await page.locator('#nav-home').click();
-  await expect(page.locator('#screen-header-tools button')).toHaveCount(0);
+  await expect(page.locator('#screen-header-tools button')).toHaveText('Поиск по названию');
 });
 
 test('a late description cannot replace the currently selected title', async ({ page }) => {

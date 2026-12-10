@@ -43,43 +43,14 @@ export const Settings = withViewModel(SettingsVM, ({ model }) => {
         model.root = element;
       }}
     >
-      <h2>Обновление приложения</h2>
-      <p id="app-update-status" class="muted" role="status" aria-live="polite">
-        {model.updateMessage}
-      </p>
-      <button
-        id="app-update"
-        class="btn primary"
-        disabled={
-          model.updateBusy ||
-          ['checking', 'downloading', 'installing'].includes(
-            model.updateStatus?.state || '',
-          )
-        }
-        onClick={model.updateApp}
-      >
-        {model.updateStatus?.state === 'ready'
-          ? 'Установить'
-          : model.updateStatus?.state === 'available' &&
-              model.updateStatus.supported
-            ? 'Скачать обновление'
-            : 'Обновить'}
-      </button>
-      <p class="muted">
-        После установки или отмены установочный пакет удаляется. На Android
-        подтвердите установку в системном окне; при запросе разрешите установку
-        из этого источника.
-      </p>
       <AudioSettings payload={{ mode: model.draft.audioFix || 'off' }} />
-      <p class="muted">
-        Выберите TorrServer на этом устройстве или подключите внешний сервер.
-      </p>
       {input(
         'seek-step',
         'Шаг перемотки плеера (секунды)',
         'seekStep',
         'number',
       )}
+      <h2>TorrServer</h2>
       <Field id="ts-mode" label="Где запускать TorrServer">
         <select
           id="ts-mode"
@@ -170,6 +141,7 @@ export const Settings = withViewModel(SettingsVM, ({ model }) => {
           )}
         </div>
       </div>
+      <h2>Каталог и поиск</h2>
       <Field id="catalog-provider" label="Источник подборок на главной">
         <select
           id="catalog-provider"
@@ -230,6 +202,11 @@ export const Settings = withViewModel(SettingsVM, ({ model }) => {
           model.globals.config.hasApiKey ? 'Сохранён' : '',
         )}
       </div>
+      <p class="muted">
+        Torznab настраивается на стороне TorrServer: добавьте туда адреса
+        Jackett / Prowlarr. Если у раздачи нет сидов, начало просмотра может
+        занять много времени.
+      </p>
       <div class="settings-actions">
         <button class="btn primary" onClick={() => model.save()}>
           Сохранить
@@ -365,10 +342,33 @@ export const Settings = withViewModel(SettingsVM, ({ model }) => {
           </button>
         </div>
       </section>
+
+      <h2>Обновление приложения</h2>
+      <p id="app-update-status" class="muted" role="status" aria-live="polite">
+        {model.updateMessage}
+      </p>
+      <button
+        id="app-update"
+        class="btn primary"
+        disabled={
+          model.updateBusy ||
+          ['checking', 'downloading', 'installing'].includes(
+            model.updateStatus?.state || '',
+          )
+        }
+        onClick={model.updateApp}
+      >
+        {model.updateStatus?.state === 'ready'
+          ? 'Установить'
+          : model.updateStatus?.state === 'available' &&
+              model.updateStatus.supported
+            ? 'Скачать обновление'
+            : 'Обновить'}
+      </button>
       <p class="muted">
-        Torznab настраивается на стороне TorrServer: добавьте туда адреса
-        Jackett / Prowlarr. Если у раздачи нет сидов, начало просмотра может
-        занять много времени.
+        После установки или отмены установочный пакет удаляется. На Android
+        подтвердите установку в системном окне; при запросе разрешите установку
+        из этого источника.
       </p>
     </div>
   );

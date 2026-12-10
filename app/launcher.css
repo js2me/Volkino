@@ -1,28 +1,18 @@
+@import "./fonts/typography.css";
 html, body { width: 100%; height: 100%; margin: 0; }
-body {
-  overflow: hidden;
-  background: radial-gradient(ellipse at 50% 43%, #07354a 0%, #04172d 42%, #030e23 75%);
-  color: #ecfbff;
-  font-family: Arial, sans-serif;
-}
+body { background: #131615; color: #f5f4ec; font-family: var(--font-sans); }
 .launch {
   box-sizing: border-box;
-  width: 100%; height: 100%; padding: 5vh 8vw;
+  height: 100%; padding: 5vh 8vw;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-align: center;
 }
-.launch-logo {
-  display: block; width: 34vh; height: 34vh; max-width: 420px; max-height: 420px;
-  border-radius: 20%;
-  box-shadow: 0 0 80px rgba(0, 218, 255, .16);
-}
-h1 { margin: 3vh 0 0; font-size: 4.5vh; line-height: 1.2; letter-spacing: .08em; font-weight: 600; }
-#launch-status {
-  min-height: 2.8em; max-width: 65vw; margin: 2vh 0 0;
-  font-size: 2.1vh; line-height: 1.4; color: #a8c9d9;
-}
+.launch-mark { width: 18vh; height: 18vh; margin-bottom: 1vh; }
+h1 { margin: 0; font: 400 9vh/1 var(--font-serif); letter-spacing: -.055em; }
+h1 span { color: #a8dfc1; font-style: italic; }
+#launch-status { max-width: 65vw; margin: 3vh 0 0; color: #c6cec7; font-size: 2.4vh; line-height: 1.5; }
 #launch-retry {
-  margin-top: 2vh; padding: 16px 28px; border: 2px solid #62e7ff; border-radius: 12px;
-  background: #08334c; color: #ecfbff; font: inherit; font-size: 2.3vh;
+  margin-top: 3vh; padding: 16px 28px; border: none; border-radius: 6px;
+  background: #a8dfc1; color: #12241a; font: inherit; font-size: 2.4vh;
 }
-#launch-retry:focus { outline: 3px solid #ecfbff; outline-offset: 5px; background: #0b526c; }
+#launch-retry:focus { outline: 3px solid #f5f4ec; outline-offset: 5px; }

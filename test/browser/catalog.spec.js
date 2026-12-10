@@ -32,7 +32,7 @@ test.beforeEach(async ({ page }) => {
 async function openCatalog(page) {
   await page.goto('/');
   await expect(page.locator('#shell')).toHaveCSS('display', 'flex');
-  await expect(page.locator('#content')).toContainText('Поиск по названию');
+  await expect(page.getByRole('button', { name: 'Поиск по названию' })).toBeVisible();
   await page.locator('#nav-catalog').click();
   await expect(page.locator('.poster-card')).toHaveCount(36);
 }
@@ -90,7 +90,7 @@ test('failed requests can retry; an unmounted or superseded request cannot overw
   const pending = [];
   await page.route('**/api/catalog/browse?**', route => { pending.push(route); });
   await page.goto('/');
-  await expect(page.locator('#content')).toContainText('Поиск по названию');
+  await expect(page.getByRole('button', { name: 'Поиск по названию' })).toBeVisible();
   await page.locator('#nav-catalog').click();
   await expect.poll(() => pending.length).toBe(1);
   await pending.shift().fulfill({ status: 503, json: { error: 'Каталог недоступен' } });

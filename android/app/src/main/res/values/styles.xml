@@ -3,8 +3,8 @@
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:colorAccent">#63e8ef</item>
-        <item name="android:windowBackground">#080e19</item>
+        <item name="android:colorAccent">#a8dfc1</item>
+        <item name="android:windowBackground">#131615</item>
         <item name="android:windowLayoutInDisplayCutoutMode">never</item>
     </style>
 </resources>

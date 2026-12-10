@@ -46,7 +46,8 @@ export class CatalogVM extends VM {
             cards[0] ||
             root.querySelector<HTMLElement>('#catalog-results button') ||
             root.querySelector<HTMLElement>('#catalog-apply');
-      element?.focus();
+      if (element?.offsetWidth) element.focus();
+      else root.querySelector<HTMLElement>('#catalog-filter-toggle')?.focus();
       const main = document.getElementById('main');
       if (main && target !== 'filters')
         main.scrollTop = target === 'restore' ? this.scroll : 0;

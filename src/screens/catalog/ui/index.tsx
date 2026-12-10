@@ -1,4 +1,4 @@
-import { For, Index, Show } from 'solid-js';
+import { createSignal, For, Index, Show } from 'solid-js';
 import { ratingStyle } from '../../../shared/lib/rating-color';
 import { useViewModel, withViewModel } from 'mobx-view-model-solid';
 import { CatalogVM } from '../model';
@@ -7,6 +7,7 @@ import { Field } from '../../../app/ui/field';
 
 export const Catalog = withViewModel(CatalogVM, () => {
   const model = useViewModel<CatalogVM>();
+  const [filtersOpen, setFiltersOpen] = createSignal(false);
   const main = () => document.getElementById('main')!;
 
   return (
@@ -15,78 +16,90 @@ export const Catalog = withViewModel(CatalogVM, () => {
         model.root = element;
       }}
     >
-      <div class="catalog-source-bar">
-        <label class="catalog-source-label" for="catalog-provider">
-          Источник
-        </label>
-        <select
-          id="catalog-provider"
-          class="input"
-          aria-label="Источник каталога"
-          value={model.catalog.provider}
-          disabled={!model.catalog.sources.length}
-          onChange={(event) =>
-            model.catalog.selectSource(event.currentTarget.value)
-          }
-        >
-          <For each={model.catalog.sources}>
-            {(source) => <option value={source.id}>{source.name}</option>}
-          </For>
-        </select>
-        <p class="catalog-source-note muted">{model.catalog.note}</p>
-      </div>
-      <form
-        class="catalog-filters"
-        onSubmit={(event) => {
-          event.preventDefault();
-          model.catalog.apply();
-        }}
+      <button
+        id="catalog-filter-toggle"
+        class="btn"
+        aria-expanded={filtersOpen()}
+        aria-controls="catalog-filter-panel"
+        onClick={() => setFiltersOpen(!filtersOpen())}
       >
-        <Index each={model.catalog.filters}>
-          {(filter) => (
-            <Field
-              id={'catalog-' + filter().key.replace('minRating', 'rating')}
-              label={filter().label}
-            >
-              <select
-                id={'catalog-' + filter().key.replace('minRating', 'rating')}
-                class="input"
-                value={filter().value}
-                disabled={filter().disabled}
-                onChange={(event) =>
-                  model.catalog.setFilter(
-                    filter().key,
-                    event.currentTarget.value,
-                  )
-                }
-              >
-                <For each={filter().options}>
-                  {(option) => (
-                    <option
-                      value={option.id}
-                      selected={filter().value === option.id}
-                    >
-                      {option.name}
-                    </option>
-                  )}
-                </For>
-              </select>
-            </Field>
-          )}
-        </Index>
-        <button
-          id="catalog-apply"
-          type="submit"
-          class="btn primary"
-          disabled={!model.catalog.sources.length}
+        {filtersOpen() ? 'Скрыть фильтры' : 'Фильтры'}
+      </button>
+      <div id="catalog-filter-panel" classList={{ expanded: filtersOpen() }}>
+        <div class="catalog-source-bar">
+          <label class="catalog-source-label" for="catalog-provider">
+            Источник
+          </label>
+          <select
+            id="catalog-provider"
+            class="input"
+            aria-label="Источник каталога"
+            value={model.catalog.provider}
+            disabled={!model.catalog.sources.length}
+            onChange={(event) =>
+              model.catalog.selectSource(event.currentTarget.value)
+            }
+          >
+            <For each={model.catalog.sources}>
+              {(source) => <option value={source.id}>{source.name}</option>}
+            </For>
+          </select>
+          <p class="catalog-source-note muted">{model.catalog.note}</p>
+        </div>
+        <form
+          class="catalog-filters"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setFiltersOpen(false);
+            model.catalog.apply();
+          }}
         >
-          Показать
-        </button>
-      </form>
-      <p class="muted catalog-filter-hint">
-        Стрелки — переход между полями · OK — выбрать значение. Нажмите
-        «Показать», чтобы применить фильтры.
-      </p>
+          <Index each={model.catalog.filters}>
+            {(filter) => (
+              <Field
+                id={'catalog-' + filter().key.replace('minRating', 'rating')}
+                label={filter().label}
+              >
+                <select
+                  id={'catalog-' + filter().key.replace('minRating', 'rating')}
+                  class="input"
+                  value={filter().value}
+                  disabled={filter().disabled}
+                  onChange={(event) =>
+                    model.catalog.setFilter(
+                      filter().key,
+                      event.currentTarget.value,
+                    )
+                  }
+                >
+                  <For each={filter().options}>
+                    {(option) => (
+                      <option
+                        value={option.id}
+                        selected={filter().value === option.id}
+                      >
+                        {option.name}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </Field>
+            )}
+          </Index>
+          <button
+            id="catalog-apply"
+            type="submit"
+            class="btn primary"
+            disabled={!model.catalog.sources.length}
+          >
+            Показать
+          </button>
+        </form>
+        <p class="muted catalog-filter-hint">
+          Стрелки — переход между полями · OK — выбрать значение. Нажмите
+          «Показать», чтобы применить фильтры.
+        </p>
+      </div>
       <div
         id="catalog-results"
         aria-busy={model.catalog.loading || model.catalog.loadingMore}

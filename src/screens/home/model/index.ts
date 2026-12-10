@@ -18,7 +18,8 @@ export class HomeVM extends VM {
           (card) => card.dataset.catalogId === this.globals.state.lastHomeId,
         ) ||
         cards[0] ||
-        root.querySelector<HTMLButtonElement>('button')
+        root.querySelector<HTMLButtonElement>('button') ||
+        document.querySelector<HTMLButtonElement>('.home-intro')
       )?.focus();
       const main = document.getElementById('main');
       if (main) main.scrollTop = this.globals.state.homeScroll || 0;
