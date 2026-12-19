@@ -16,12 +16,15 @@ import { Files } from '../screens/files/ui';
 import { Magnet } from '../screens/magnet/ui';
 import { Navigation } from './navigation';
 import { Player } from './player/ui';
+import { createNewYearTheme } from './new-year';
 import { ScreenHeader } from './ui/screen-header';
 import './styles/index.css';
 import './styles/responsive.css';
+import './styles/new-year.css';
 
 const Application = withViewModel(AppVM, ({ model }) => {
   const globals = model.globals;
+  const newYear = createNewYearTheme();
   return (
     <div
       class="app-root"
@@ -29,7 +32,7 @@ const Application = withViewModel(AppVM, ({ model }) => {
         globals.root = element;
       }}
     >
-      <div id="shell">
+      <div id="shell" classList={{ 'new-year': newYear() }}>
         <aside>
           <div class="brand">
             <img src="/wolf.png" width="44" height="44" alt="" />

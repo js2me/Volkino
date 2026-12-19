@@ -1,0 +1,64 @@
+.new-year {
+  --color-bg: #0d1b2e;
+  --color-sidebar: #091625;
+  --color-surface: #172d43;
+  --color-preview-surface: #12263b;
+  --color-surface-raised: #254159;
+  --color-surface-active: #194146;
+  --color-border: #2d475f;
+  --color-border-strong: #54738b;
+  --color-accent: #ffda91;
+  --color-accent-bright: #ffebbd;
+  --color-ink: #1c2430;
+  --color-focus-ring: rgba(255, 218, 145, 0.28);
+}
+
+.new-year main {
+  --garland-height: 40px;
+  background-image:
+    url("../assets/garland.svg"),
+    radial-gradient(ellipse at 50% 0, #20415d, transparent 72%);
+  background-size:
+    auto var(--garland-height),
+    100% 380px;
+  background-repeat: repeat-x, no-repeat;
+  background-attachment: local;
+}
+
+.new-year aside {
+  background-image:
+    url("../assets/winter-forest.svg"),
+    linear-gradient(#113248, transparent 32%);
+  background-position: bottom, top;
+  background-size:
+    100% auto,
+    100% 100%;
+  background-repeat: no-repeat;
+}
+
+.new-year .brand {
+  position: relative;
+}
+
+.new-year .brand::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 1.38em);
+  left: -0.18em;
+  width: 1.48em;
+  height: 1.2em;
+  background: url("../assets/santa-hat.svg") center / contain no-repeat;
+  pointer-events: none;
+}
+
+@media (max-width: 1350px), (any-pointer: coarse) {
+  .new-year main {
+    --garland-height: 23px;
+  }
+}
+
+@media (max-width: 850px) {
+  html:not([data-device="tv"]) .new-year aside {
+    background-image: none;
+  }
+}

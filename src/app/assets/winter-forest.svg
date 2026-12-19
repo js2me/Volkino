@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 300 160">
+  <defs>
+    <g id="fir">
+      <path d="M0 0L-12 28L-6 26L-18 48L-10 46L-23 68L-13 65L-30 91L-3 87V100H3V87L30 91L13 65L23 68L10 46L18 48L6 26L12 28Z"/>
+      <path fill="#c9f6ff" opacity=".52" d="M0 0L-12 28L-3 19L2 21L3 16L12 28ZM-6 26L-18 48L-7 40L-3 41L-5 38ZM10 46L23 68L12 59L9 59Z"/>
+    </g>
+  </defs>
+  <g transform="translate(60 32) scale(.8)">
+    <g fill="#bdeaf8">
+      <circle cx="282" cy="12" r="2"/><circle cx="235" cy="53" r="1.5"/>
+      <circle cx="254" cy="25" r="1"/><circle cx="211" cy="90" r="2"/>
+      <circle cx="163" cy="115" r="1.5"/><circle cx="10" cy="114" r="2"/>
+      <circle cx="119" cy="136" r="1"/><circle cx="294" cy="65" r="1.5"/>
+    </g>
+    <path fill="#23435b" d="M0 148Q170 152 300 90V160H0Z"/>
+    <g fill="#285269">
+      <use xlink:href="#fir" transform="translate(270 34) scale(.9)"/>
+      <use xlink:href="#fir" transform="translate(222 75) scale(.55)"/>
+      <use xlink:href="#fir" transform="translate(186 97) scale(.4)"/>
+    </g>
+    <path fill="#42627a" d="M0 150Q90 173 300 108V160H0Z"/>
+    <g fill="#103047">
+      <use xlink:href="#fir" transform="translate(249 63) scale(.85)"/>
+      <use xlink:href="#fir" transform="translate(296 40) scale(1.2)"/>
+      <use xlink:href="#fir" transform="translate(204 101) scale(.48)"/>
+    </g>
+  </g>
+  <path fill="#7395aa" d="M0 148Q102 132 191 153Q241 131 300 137V160H0Z"/>
+  <path fill="#364f68" d="M0 152Q85 132 198 160H0Z"/>
+</svg>
