@@ -79,18 +79,29 @@ function parse(path: string, packSeason?: number): Episode | undefined {
   const rest = local?.rest ?? text;
   const special = specials.exec(rest);
   const season = local?.season ?? (special ? 0 : (folderSeason ?? packSeason));
+  const suffix =
+    /(?:^|[ -])(\d{1,4}(?:-\d{1,4})?)[ -]?(?:серия|серии|эпизод|episode)(?=$|[ -])/.exec(
+      rest,
+    );
   const marker = episodeMarker.exec(rest);
-  if (marker)
-    return numbered(rest.slice(marker.index + marker[0].length), season);
+  if (marker) {
+    const after = rest.slice(marker.index + marker[0].length);
+    const episode = numbered(after, season);
+    // In "3 серия.1080p" the same word also looks like a prefix for 1080.
+    // Prefer a valid prefix in ambiguous titles such as "24.серия 3".
+    if (
+      suffix &&
+      suffix.index < marker.index &&
+      (!episode || technical.exec(after)?.index === 0)
+    )
+      return numbered(suffix[1], season) ?? episode;
+    return episode;
+  }
   const cross = crossMarker.exec(rest);
   if (cross)
     return numbered(
       rest.slice(cross.index + cross[0].length),
       Number(cross[1]),
-    );
-  const suffix =
-    /(?:^|[ -])(\d{1,4}(?:-\d{1,4})?)[ -]?(?:серия|серии|эпизод|episode)(?=$|[ -])/.exec(
-      rest,
     );
   if (suffix) return numbered(suffix[1], season);
   if (special)

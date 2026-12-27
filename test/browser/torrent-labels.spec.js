@@ -149,7 +149,7 @@ test('a movie and a bonus track keep their paths with no unnecessary toggle', as
 
 test('alternate encodes stay distinct on narrow screens, in downloads and after reload', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 720 });
-  const list = ['Show.S01E01.1080p.mkv', 'Show.S01E01.720p.mkv'].map((name, index) =>
+  const list = ['Show.S01E01.1080p.mkv', 'Шоу.1 сезон 1 серия.720p.mkv'].map((name, index) =>
     ({ id: index + 1, path: 'Сезон 1/' + name, length: files[0].length }));
   const cards = await openFiles(page, list);
   const names = ['1 сезон 1 серия · вариант 1', '1 сезон 1 серия · вариант 2'];

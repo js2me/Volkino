@@ -39,6 +39,19 @@ test('Russian season and episode markers work in either order with ordinal suffi
   ]);
 });
 
+test('quality, bit depth and year tags cannot replace an ordinal episode number', () => {
+  check('1 сезон 1 серия', [
+    'Orbit.1 сезон 1 серия.1080p.WEB-DL.DD5.1.x264.mkv',
+    'Орбита/1 сезон/1-я серия [720p][AB0E7CD2].mp4',
+    'Орбита.Сезон 1.1 эпизод.2160p.HDR.10bit.HEVC.DTS.mkv',
+    'Orbit.S01.1st episode (2024).WEBRip.x265.avi',
+    'Orbit.1 сезон 1 серия.10.bit.mkv', 'S01/1 серия [1080].mkv',
+  ]);
+  check('3 серия', ['3-я серия (2023).avi', 'Orbit 2024 Episode 3.mkv', '24.серия 3.mp4']);
+  check('2–3 серии', ['2-3 серии.1080p.mkv']);
+  check(undefined, ['Сезон 1/5-2 серии (2024).mkv', 'S01E05-E02.1080p.mkv']);
+});
+
 test('a file beats its closest season folder which beats outer folders and the torrent title', () => {
   check('3 сезон 7 серия', [
     'S01/Show.S03E07.avi', 'Season 03\\Russian\\Episode.07.mkv',
