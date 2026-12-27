@@ -1,0 +1,117 @@
+.history-toolbar,
+.history-filters,
+.history-row,
+.history-remove {
+  display: flex;
+  align-items: center;
+}
+
+.history-toolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.history-filters {
+  flex-wrap: wrap;
+}
+
+.history-toolbar .btn,
+.history-toolbar .btn + .btn {
+  margin: 0 14px 14px 0;
+  min-height: 48px;
+  padding: 12px 18px;
+  font-size: 0.9em;
+  color: var(--color-text-secondary);
+  background: var(--color-surface);
+}
+
+.history-toolbar .history-clear {
+  margin-right: 0;
+  background: transparent;
+}
+
+.history-filters span {
+  margin-left: 4px;
+  font-size: 0.85em;
+}
+
+.history-filters .btn[aria-pressed="true"] {
+  color: var(--color-accent-bright);
+  background: var(--color-surface-active);
+  border-color: var(--color-accent);
+}
+
+.history-row {
+  min-height: 82px;
+  overflow-wrap: break-word;
+}
+
+.history-row .torrent,
+.history-row > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-progress {
+  color: var(--color-accent);
+}
+
+.history-row .torrent-meta span {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+.history-undo,
+.history-remove {
+  flex-shrink: 0;
+  margin-left: 12px;
+}
+
+.history-remove {
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+  background: transparent;
+  border-radius: 6px;
+}
+
+.history-remove:hover,
+.history-remove:focus,
+.history-screen .history-delete {
+  color: var(--color-error);
+  background: var(--color-surface-raised);
+}
+
+.history-remove:focus {
+  border-color: currentColor;
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: 3px;
+}
+
+@media (max-width: 535px) {
+  .history-filters {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-gap: 12px;
+  }
+
+  .history-screen .history-filters .btn {
+    margin: 0;
+    padding: 10px 4px;
+    font-size: 14px;
+  }
+
+  .history-toolbar .history-clear {
+    margin: 12px 0 0;
+  }
+
+  .history-row .torrent-number,
+  .history-row .torrent-arrow {
+    display: none;
+  }
+}

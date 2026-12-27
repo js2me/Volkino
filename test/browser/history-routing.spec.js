@@ -17,7 +17,7 @@ test('history resumes the torrent and Back returns to history after a catalogue 
  await page.locator('.history-screen .torrent').first().focus();await page.keyboard.press('Enter');
  await expect(page.locator('#player')).toBeVisible();
  await expect.poll(()=>page.locator('#video').evaluate(v=>v.currentTime)).toBeGreaterThan(11);
- await expect(page.locator('#playing-title')).toContainText('Серия 1.mp4');
+ await expect(page.locator('#playing-title')).toContainText('1 серия');
  await page.keyboard.press('Escape');await expect(page.locator('#player')).toBeHidden();await page.keyboard.press('Escape');
  await expect(page.locator('.history-screen')).toBeVisible();await expect(page.locator('.catalog-grid')).toHaveCount(0);
 });

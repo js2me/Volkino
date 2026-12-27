@@ -8,10 +8,13 @@ import { Home } from '../screens/home/ui';
 import { Search } from '../screens/search/ui';
 import { Downloads } from '../screens/downloads/ui';
 import { History } from '../screens/history/ui';
+import { Watchlist } from '../screens/watchlist/ui';
+import { BookmarkIcon } from './ui/watchlist-button';
 import { Torrents } from '../screens/torrents/ui';
 import { Settings } from '../screens/settings/ui';
 import { Details } from '../screens/details/ui';
 import { FilmixSearch } from '../screens/filmix-search/ui';
+import { Online } from '../screens/online/ui';
 import { Files } from '../screens/files/ui';
 import { Magnet } from '../screens/magnet/ui';
 import { Navigation } from './navigation';
@@ -20,6 +23,7 @@ import { createNewYearTheme } from './new-year';
 import { ScreenHeader } from './ui/screen-header';
 import './styles/index.css';
 import './styles/responsive.css';
+import './styles/watchlist.css';
 import './styles/new-year.css';
 
 const Application = withViewModel(AppVM, ({ model }) => {
@@ -141,6 +145,18 @@ const Application = withViewModel(AppVM, ({ model }) => {
                 <path d="m16 16 5 5" />
               </svg>
               <span>Поиск</span>
+            </button>
+            <button
+              id="nav-watchlist"
+              data-view="watchlist"
+              aria-current={
+                globals.menuView === 'watchlist' ? 'page' : undefined
+              }
+              class={globals.menuView === 'watchlist' ? 'nav active' : 'nav'}
+              onClick={() => globals.navigate('watchlist')}
+            >
+              <BookmarkIcon class="nav-icon" />
+              <span>Смотреть позже</span>
             </button>
             <button
               data-view="history"
@@ -314,6 +330,9 @@ const Application = withViewModel(AppVM, ({ model }) => {
                 <Match when={globals.view === 'search'}>
                   <Search />
                 </Match>
+                <Match when={globals.view === 'watchlist'}>
+                  <Watchlist />
+                </Match>
                 <Match when={globals.view === 'history'}>
                   <History />
                 </Match>
@@ -331,6 +350,9 @@ const Application = withViewModel(AppVM, ({ model }) => {
                 </Match>
                 <Match when={globals.view === 'filmix-search'}>
                   <FilmixSearch />
+                </Match>
+                <Match when={globals.view === 'online'}>
+                  <Online />
                 </Match>
                 <Match when={globals.view === 'files'}>
                   <Files />

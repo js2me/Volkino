@@ -37,6 +37,18 @@ async function openCatalog(page) {
   await expect(page.locator('.poster-card')).toHaveCount(36);
 }
 
+test('the packaged UI can load its embedded fonts for Russian titles and episode labels', async ({ page }) => {
+  await page.goto('/');
+  const loaded = await page.evaluate(async () => {
+    const fonts = await Promise.all([
+      document.fonts.load('20px "Golos Text"', '2 сезон 3 серия'),
+      document.fonts.load('26px "Source Serif 4"', 'Название'),
+    ]);
+    return fonts.map(faces => faces.some(face => face.status === 'loaded'));
+  });
+  expect(loaded).toEqual([true, true]);
+});
+
 test('MobX updates filters, applies on OK, resets type-specific genre and appends on scroll', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

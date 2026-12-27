@@ -100,6 +100,8 @@ test('history resumes saved entries and clearing history updates the home screen
   await page.locator('[data-view="history"]').click();
   await expect(page.locator('.history-screen .torrent')).toHaveCount(1);
   await page.getByRole('button', { name: 'Очистить историю' }).click();
+  await expect(page.getByRole('button', { name: 'Отмена' })).toBeFocused();
+  await page.getByRole('button', { name: 'Удалить всё' }).click();
   await expect(page.locator('.history-screen')).toContainText('История пока пуста');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('tw-history')))).toEqual([]);
   await page.locator('#nav-home').click();

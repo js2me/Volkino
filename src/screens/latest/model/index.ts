@@ -1,11 +1,23 @@
 import { action, makeObservable, observable, runInAction } from 'mobx';
 import type { ViewModelParams } from 'mobx-view-model';
 import { VM } from '../../../shared/lib/mobx';
+import type { CatalogItem } from '../../../globals/catalog';
 import type {
   LatestDetails,
   LatestItem,
   LatestPage,
 } from '../../../globals/latest';
+
+function bookmark(item: LatestItem, details?: LatestDetails): CatalogItem {
+  if (!details) return item;
+  return {
+    ...item,
+    poster: details.poster || item.poster,
+    originalTitle: details.originalTitle,
+    description: details.description,
+    year: details.year || item.year,
+  };
+}
 
 export class LatestVM extends VM {
   data: LatestPage | null = null;
@@ -239,6 +251,8 @@ export class LatestVM extends VM {
               if (error) this.detailsFailed.add(item.filmixId);
               else {
                 this.detailsCache.set(item.filmixId, details);
+                if (this.globals.watchlist.ids.has(item.id))
+                  this.globals.watchlist.complete(bookmark(item, details));
                 while (this.detailsCache.size > 60)
                   this.detailsCache.delete(
                     this.detailsCache.keys().next().value!,
@@ -257,6 +271,12 @@ export class LatestVM extends VM {
         },
       );
     }
+  }
+
+  toggleWatchlist(item: LatestItem) {
+    this.globals.toggleWatchlist(
+      bookmark(item, this.detailsCache.get(item.filmixId)),
+    );
   }
 
   open(item: LatestItem, scroll: number) {

@@ -1,0 +1,123 @@
+.search-screen .search-form .input {
+  min-width: 0;
+}
+.search-screen .search-form .btn {
+  min-width: auto;
+  white-space: nowrap;
+}
+@media (max-width: 540px) {
+  html:not([data-device="tv"]) .search-form #open-online {
+    flex-basis: 100%;
+    margin-top: 10px;
+  }
+}
+.search-history {
+  max-width: 1200px;
+  margin: 0 0 18px;
+}
+.search-history h2 {
+  margin: 26px 0 14px;
+}
+.recent-queries {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-gap: 14px;
+  margin-bottom: 18px;
+}
+.recent-item {
+  display: flex;
+  min-width: 0;
+}
+.recent-item button {
+  display: flex;
+  align-items: center;
+  background: var(--color-surface);
+  min-height: 60px;
+  border: 2px solid transparent;
+}
+.recent-item button:focus {
+  background: var(--color-surface-active);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
+}
+.recent-query {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 18px;
+  border-radius: 6px 0 0 6px;
+  justify-content: space-between;
+  text-align: left;
+}
+.recent-query > span:first-child {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.recent-source {
+  color: var(--color-accent-bright);
+  font-size: 0.8em;
+  margin-left: 12px;
+}
+.recent-remove {
+  justify-content: center;
+  margin-left: 2px;
+  width: 56px;
+  border-radius: 0 6px 6px 0;
+  color: var(--color-text-secondary);
+}
+.recent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -14px;
+}
+.search-history .recent-actions .btn {
+  min-height: 48px;
+  margin: 0 0 14px 14px;
+  font-size: 18px;
+  padding: 10px 14px;
+}
+.recent-toggle {
+  display: flex;
+  align-items: center;
+}
+.recent-toggle > span {
+  width: 34px;
+  height: 20px;
+  margin-right: 10px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--color-border-strong);
+}
+.recent-toggle > span::after {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-text);
+}
+.recent-toggle[aria-pressed="true"] > span {
+  background: var(--color-accent);
+}
+.recent-toggle[aria-pressed="true"] > span::after {
+  background: var(--color-ink);
+  margin-left: auto;
+}
+@media (max-width: 1100px), (any-pointer: coarse) {
+  html:not([data-device="tv"]) .recent-item button {
+    min-height: 50px;
+  }
+  html:not([data-device="tv"]) .recent-remove {
+    width: 48px;
+  }
+  html:not([data-device="tv"]) .recent-query {
+    padding: 8px 12px;
+  }
+  html:not([data-device="tv"]) .recent-actions .btn {
+    font-size: 16px;
+  }
+}
+@media (max-width: 850px) {
+  html:not([data-device="tv"]) .recent-queries {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

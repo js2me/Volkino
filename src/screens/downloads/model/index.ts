@@ -1,4 +1,4 @@
-import { action, makeObservable, observable, runInAction } from 'mobx';
+import { action, makeObservable, observable, runInAction, set } from 'mobx';
 import type { ViewModelParams } from 'mobx-view-model';
 import { VM } from '../../../shared/lib/mobx';
 import type {
@@ -46,11 +46,19 @@ export class DownloadsVM extends VM {
         this.loading = false;
         this.error = error?.message || '';
         this.storage = error ? null : data.storage || null;
-        if (!error)
+        if (!error) {
+          const existing = new Map(
+            this.items.map((item) => [item.id, item] as const),
+          );
           this.items = data.items.map((item) => {
-            const previous = this.items.find((entry) => entry.id === item.id);
-            return previous ? Object.assign(previous, item) : observable(item);
+            const previous = existing.get(item.id);
+            if (!previous) return observable(item);
+            // Chromium 68 can hang on Object.assign into a MobX proxy.
+            // Keep the row mounted so a progress update preserves remote focus.
+            set(previous, item);
+            return previous;
           });
+        }
         if (first)
           this.afterRender((root) =>
             root.querySelector<HTMLElement>('button')?.focus(),

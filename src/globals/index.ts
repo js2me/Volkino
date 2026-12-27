@@ -1,4 +1,10 @@
-import { preferredTitle, createCatalogSession } from './catalog';
+import {
+  preferredTitle,
+  createCatalogSession,
+  TitleShuffle,
+  type DetailOrigin,
+} from './catalog';
+import { Watchlist } from './watchlist';
 import { createLatestSession } from './latest';
 import { audioProcessor } from '../app/audio/processor';
 import type { NavigationVM } from '../app/navigation/model';
@@ -19,6 +25,7 @@ import type {
 import type { CatalogItem } from './catalog';
 import { APIClient } from '../app/services/api';
 import * as watchHistory from '../app/services/history';
+import { savedEpisodeLabel } from '../app/services/episode-labels';
 import type {
   Config,
   DownloadItem,
@@ -30,12 +37,18 @@ import type {
   View,
 } from '../app/services/types';
 import type { PlayerVM } from '../app/player/model';
+import {
+  onlineTitle,
+  type OnlineRef,
+  type OnlineSession,
+} from '../app/services/online';
 
 const titles: Record<View, string> = {
   home: 'Подборки',
   latest: 'Последние добавления',
   catalog: 'Каталог',
   search: 'Поиск',
+  watchlist: 'Смотреть позже',
   history: 'История просмотров',
   downloads: 'Скачанное',
   torrents: 'Торренты на сервере',
@@ -43,6 +56,7 @@ const titles: Record<View, string> = {
   magnet: 'Открыть торрент',
   details: 'О фильме',
   'filmix-search': 'Смотреть через Filmix',
+  online: 'Ещё источники',
   files: 'Выберите файл',
 };
 
@@ -52,6 +66,13 @@ export class Globals {
   readonly audio = audioProcessor;
   readonly catalog = createCatalogSession();
   readonly latest = createLatestSession();
+  readonly watchlist = new Watchlist();
+  private readonly shuffles = {
+    home: new TitleShuffle(),
+    catalog: new TitleShuffle(),
+    watchlist: new TitleShuffle(),
+  };
+  private shuffleItems: CatalogItem[] | null = null;
   readonly stores = {
     viewModels: new ViewModelStoreBase({
       vmConfig: {
@@ -90,7 +111,11 @@ export class Globals {
   connection = 'Проверяем сервер';
   connected: boolean | null = null;
   pageTitle = '';
-  source: 'torrent' | 'filmix' = 'torrent';
+  source: FilesRequest['source'] = 'torrent';
+  onlineRef?: OnlineRef;
+  onlineQuality = 0;
+  onlineSession?: OnlineSession;
+  onlineReturn = false;
   state: AppSession = {
     homeData: null,
     homeScroll: 0,
@@ -102,11 +127,9 @@ export class Globals {
   };
   historyItems: SavedHistory[] = [];
   readonly historyLimit = watchHistory.limit;
-  detailItem:
-    | (CatalogItem & { metadata?: string; description?: string })
-    | null = null;
+  detailItem: CatalogItem | null = null;
   detailsNeedsLoad = false;
-  detailOrigin: 'home' | 'catalog' = 'home';
+  detailOrigin: DetailOrigin = 'home';
   detailScroll = 0;
   detailTorrentIndex = 0;
   searchFromDetail = false;
@@ -145,6 +168,8 @@ export class Globals {
       historyItems: observable.ref,
       detailItem: observable.ref,
       source: observable,
+      onlineRef: observable.ref,
+      onlineQuality: observable,
       filmixResults: observable.ref,
       filmixVoice: observable,
       filmixSeason: observable,
@@ -162,14 +187,18 @@ export class Globals {
       change: action.bound,
       toast: action.bound,
       openItem: action.bound,
+      pickTitle: action.bound,
       search: action.bound,
       openFilmix: action.bound,
+      openOnline: action.bound,
+      openOnlineFiles: action.bound,
+      leaveOnline: action.bound,
       filmixSearch: action.bound,
       openSearch: action.bound,
       openTorrent: action.bound,
       resume: action.bound,
       playDownload: action.bound,
-      clearHistory: action.bound,
+      replaceHistory: action.bound,
       returnToResults: action.bound,
       leaveFilmix: action.bound,
       saveHistory: action.bound,
@@ -178,7 +207,13 @@ export class Globals {
   start() {
     this.startupPending = true;
     if (this.lifecycle.signal.aborted) this.lifecycle = new AbortController();
-    this.historyItems = watchHistory.load(localStorage);
+    this.watchlist.load();
+    try {
+      this.historyItems = watchHistory.load(localStorage);
+    } catch {
+      // Some WebViews deny access to the storage object itself.
+      this.historyItems = [];
+    }
     this.api<{ token: string }>('session', null, (error) => {
       if (this.unmountSignal.aborted) return;
       if (error) {
@@ -231,6 +266,13 @@ export class Globals {
   }
   get menuView() {
     if (
+      this.view === 'online' ||
+      (this.view === 'files' && this.filesOrigin === 'online')
+    )
+      return this.onlineSession?.origin === 'details'
+        ? this.detailOrigin
+        : 'search';
+    if (
       this.view === 'files' &&
       this.filesOrigin &&
       this.filesOrigin !== 'filmix-search'
@@ -264,6 +306,9 @@ export class Globals {
     });
   }
   navigate(view: View) {
+    this.shuffleItems = null;
+    this.onlineSession = undefined;
+    this.onlineReturn = false;
     this.searchFromDetail = false;
     if (view === 'search') {
       this.state.query = '';
@@ -292,11 +337,12 @@ export class Globals {
       6500,
     );
   }
+  historyReturn?: { filter: watchHistory.HistoryFilter; itemKey: string };
   history() {
     return this.historyItems;
   }
-  clearHistory() {
-    this.historyItems = [];
+  replaceHistory(items: SavedHistory[]) {
+    this.historyItems = watchHistory.normalize(items);
     this.persistHistory();
   }
   saveHistory(item: SavedHistory) {
@@ -318,11 +364,18 @@ export class Globals {
   watchedFile(file: MediaFile) {
     const key = watchHistory.key({
       source: this.source,
+      online: this.onlineRef,
       hash: this.hash,
       filmixId: this.filmixId,
       fileId: file.id,
     });
-    return this.historyItems.find((item) => watchHistory.key(item) === key);
+    const saved = this.historyItems.find(
+      (item) => watchHistory.key(item) === key,
+    );
+    // Older entries may only contain a position, without a completion flag.
+    return saved && !saved.completed && watchHistory.progress(saved) === 100
+      ? { ...saved, completed: true }
+      : saved;
   }
   fileProgress(file: MediaFile) {
     return watchHistory.progress(this.watchedFile(file));
@@ -339,7 +392,34 @@ export class Globals {
   search() {
     this.navigate('search');
   }
-  openItem(item: CatalogItem, origin: 'home' | 'catalog') {
+  toggleWatchlist(item: CatalogItem) {
+    const error = this.watchlist.toggle(item);
+    if (error) this.toast(error);
+  }
+  pickTitle(origin: DetailOrigin, items: CatalogItem[]) {
+    const item = this.shuffles[origin].pick(items);
+    if (!item) return;
+    this.detailOrigin = origin;
+    this.shuffleItems = items;
+    this.openDetails(item);
+  }
+  get otherTitles() {
+    if (!this.shuffleItems) return [];
+    const items =
+      this.detailOrigin === 'watchlist'
+        ? this.shuffleItems.filter((item) => this.watchlist.ids.has(item.id))
+        : this.shuffleItems;
+    return items.some((item) => item.id !== this.detailItem?.id) ? items : [];
+  }
+  restoreShuffleFocus() {
+    if (!this.shuffleItems || this.view !== this.detailOrigin) return false;
+    this.shuffleItems = null;
+    const button = document.getElementById('pick-title');
+    button?.focus();
+    return !!button;
+  }
+  openItem(item: CatalogItem, origin: DetailOrigin) {
+    this.shuffleItems = null;
     this.detailOrigin = origin;
     if (origin === 'home') {
       this.state.homeScroll = document.getElementById('main')?.scrollTop || 0;
@@ -383,6 +463,40 @@ export class Globals {
       this.change(
         this.searchFromDetail && this.detailItem ? 'details' : 'search',
       );
+  }
+  openOnline(query: string, original?: string) {
+    const origin = this.view === 'details' ? 'details' : 'search';
+    const alias = onlineTitle(original);
+    if (origin === 'details')
+      this.detailScroll = document.getElementById('main')?.scrollTop || 0;
+    this.onlineSession = {
+      origin,
+      query: onlineTitle(query) || alias,
+      original: alias,
+      filter: 'all',
+      pages: {},
+    };
+    this.change('online');
+  }
+  leaveOnline() {
+    const origin = this.onlineSession?.origin || 'search';
+    this.onlineSession = undefined;
+    this.onlineReturn = true;
+    this.change(origin);
+  }
+  restoreOnlineFocus(root: HTMLElement) {
+    if (!this.onlineReturn) return false;
+    this.onlineReturn = false;
+    const button = root.querySelector<HTMLButtonElement>('#open-online');
+    button?.focus();
+    return !!button;
+  }
+  openOnlineFiles(online: OnlineRef, title: string, resume?: HistoryItem) {
+    if (this.view !== 'files') this.filesOrigin = this.view;
+    this.source = 'online';
+    this.onlineRef = online;
+    this.filesRequest = { source: 'online', online, title, resume };
+    this.change('files');
   }
   filmixSearch(query: string, context: CatalogItem | null = null) {
     this.filmixContext = context;
@@ -431,6 +545,7 @@ export class Globals {
     const file = {
       id: identity.fileId,
       path: identity.fileName,
+      episodeLabel: savedEpisodeLabel(identity),
       length: item.total,
     };
     this.files = [file];
@@ -458,7 +573,9 @@ export class Globals {
       });
       return;
     }
-    if (item.source === 'filmix') {
+    if (item.source === 'online' && item.online)
+      this.openOnlineFiles(item.online, item.torrentTitle, item);
+    else if (item.source === 'filmix') {
       this.filmixOrigin = 'search';
       this.openFilmix(item.filmixId!, item.torrentTitle, item);
     } else this.openTorrentLink(item.link, item.torrentTitle, item);
@@ -475,7 +592,7 @@ export class Globals {
     if (this.config.torrserverMode !== 'local' && !this.config.torrserverUrl) {
       runInAction(() => {
         this.connected = null;
-        this.connection = 'Онлайн-просмотр · Filmix';
+        this.connection = 'Онлайн-просмотр';
       });
       return;
     }
@@ -496,6 +613,7 @@ export class Globals {
   }
   back() {
     if (this.view === 'filmix-search') this.leaveFilmix();
+    else if (this.view === 'online') this.leaveOnline();
     else if (this.view === 'details') this.change(this.detailOrigin);
     else if (this.view === 'files') this.returnToResults();
     else if (this.view !== 'home') this.change('home');

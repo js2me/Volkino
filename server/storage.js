@@ -11,7 +11,10 @@ exports.read = function (directory) {
       resolve({total:total, free:free, used:total - free});
     }
     function fallback() {
-      childProcess.execFile('df', ['-Pk', target], {timeout:1500, maxBuffer:65536, env:Object.assign({}, process.env, {LC_ALL:'C'})}, function (error, stdout) {
+      // The standalone Android 6 df treats -Pk as a filename. Toybox implements POSIX df.
+      var toybox = fs.existsSync('/system/bin/toybox');
+      var args = toybox ? ['df', '-Pk', target] : ['-Pk', target];
+      childProcess.execFile(toybox ? '/system/bin/toybox' : 'df', args, {timeout:1500, maxBuffer:65536, env:Object.assign({}, process.env, {LC_ALL:'C'})}, function (error, stdout) {
         if (error) return resolve(null);
         var match = /(?:^|\n)[^\n]*?\s+(\d+)\s+\d+\s+(\d+)\s+\d+%\s+/.exec(stdout);
         if (!match) return resolve(null);

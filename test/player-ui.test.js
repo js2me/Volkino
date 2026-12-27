@@ -30,6 +30,54 @@ test('episode picker contains only siblings and switching saves outgoing progres
  const h=boot(t,[item(2,300)]);h.play();h.video.currentTime=180;h.key(40);assert.deepEqual(h.player.episodeFiles.map(f=>f.id),[1,2]);
  h.player.selectEpisode(h.player.episodeFiles[1]);assert.equal(h.app.history().find(f=>f.fileId===1).position,180);assert.equal(h.player.playing.file.id,2);h.advance(100);h.ready(0,'loadedmetadata');assert.equal(h.video.currentTime,300);
 });
+test('torrent labels are display names only in the player, episode list and history', t => {
+  const h = boot(t);
+  const [first, second] = h.app.files;
+  first.episodeLabel = 'Серия 1';
+  second.path = 'Season 1\\Extra.mkv';
+  h.player.play(first);
+  h.advance(100);
+  h.ready(180);
+  h.app.source = 'filmix';
+  h.key(40);
+  assert.equal(h.player.title, 'Серия 1');
+  assert.deepEqual(h.player.episodeFiles.map(f => h.player.episodeTitle(f)), ['Серия 1', 'Extra.mkv']);
+  assert.equal(first.path, files[0].path);
+  h.app.source = 'torrent';
+  h.player.selectEpisode(second);
+  assert.equal(h.player.title, 'Extra.mkv');
+  const saved = JSON.parse(h.stored['tw-history']).find(f => f.fileId === first.id);
+  assert.equal(saved.episodeLabel, 'Серия 1');
+  assert.equal(saved.title, 'Episode 01.mkv');
+  assert.equal(saved.fileName, files[0].path);
+  assert.equal(saved.position, 180);
+});
+test('an offline torrent keeps the downloaded identity alongside its episode label', t => {
+  const h = boot(t);
+  const file = { ...files[0], episodeLabel: 'Серия 1' };
+  const identity = item(1, 0, 1000, { title: 'Original download title' });
+  h.player.play(file, 0, { id: 'offline', identity, url: '/download-media/offline' });
+  assert.equal(h.player.title, 'Серия 1');
+  const saved = h.app.history()[0];
+  assert.equal(saved.episodeLabel, 'Серия 1');
+  assert.equal(saved.title, identity.title);
+  assert.equal(saved.fileName, identity.fileName);
+  assert.equal(saved.downloadId, 'offline');
+  assert.equal(identity.episodeLabel, undefined);
+});
+for (const source of ['filmix', 'online']) test(source + ' keeps the original episode title', t => {
+  const h = boot(t);
+  h.app.source = source;
+  h.app.filmixId = 42;
+  h.app.onlineRef = { provider: 'archive', id: 'series' };
+  h.app.originalLink = source === 'filmix' ? 'filmix:42' : 'online:archive:series';
+  const file = { ...files[0], episodeLabel: 'Серия 1' };
+  h.player.play(file);
+  h.app.source = 'torrent';
+  assert.equal(h.player.title, 'Episode 01.mkv');
+  assert.equal(h.player.episodeTitle(file), 'Episode 01.mkv');
+  assert.equal(h.app.history()[0].episodeLabel, undefined);
+});
 test('episode picker auto hides; Back closes picker and settings before exiting playback',t=>{
  const h=boot(t);h.play();h.key(40);h.advance(5000);assert.equal(h.player.episodesOpen,false);
  h.key(40);h.key(461);assert.ok(h.player.playing);assert.equal(h.player.episodesOpen,false);h.key(38);assert.equal(h.player.optionsOpen,true);h.key(461);assert.ok(h.player.playing);h.key(461);assert.equal(h.player.playing,null);
@@ -52,11 +100,56 @@ test('Filmix filters share progress across translations and fall back to an avai
 for(const [setting,step] of [[undefined,30],[10,10],[75,75],[0,30]]) test('media and arrow keys honor seek setting '+setting,t=>{
  const h=boot(t);h.app.config={seekStep:setting};h.play();for(const [code,direction]of[[37,-1],[39,1],[412,-1],[417,1]]){h.video.currentTime=100;h.player.seekControl.cancel();h.key(code);assert.equal(h.player.seekControl.target(),100+direction*step);h.advance(250);assert.equal(h.video.currentTime,100+direction*step);}
 });
-test('player options cycle fit modes without pausing or seeking and skip unavailable audio',t=>{
- const h=boot(t);h.root.clientWidth=1920;h.root.clientHeight=1080;h.video.videoWidth=1440;h.video.videoHeight=1080;h.play();h.key(38);assert.equal(h.player.optionsOpen,true);assert.equal(h.player.audioDisabled,true);assert.equal(h.video.paused,false);for(const fit of ['scale(1.3333333333333333, 1.3333333333333333)','scale(1.3333333333333333, 1)','scale(1.33, 1.33)','scale(1, 1)']){h.player.cycleFit();assert.equal(h.video.style.transform,fit);}assert.equal(h.video.currentTime,100);
+test('player options cycle fit modes without pausing or seeking and skip unavailable audio', t => {
+  const h = boot(t);
+  h.root.clientWidth = 1920;
+  h.root.clientHeight = 1080;
+  h.video.videoWidth = 1440;
+  h.video.videoHeight = 1080;
+  h.play();
+  h.key(38);
+  assert.equal(h.player.optionsOpen, true);
+  assert.equal(h.player.audioDisabled, true);
+  const style = h.video.style;
+  h.player.cycleFit();
+  assert.equal(style.transform, 'none');
+  assert.ok(Math.abs(parseFloat(style.height) - 400 / 3) < .001);
+  assert.ok(Math.abs(parseFloat(style.top) + 50 / 3) < .001);
+  h.player.cycleFit();
+  assert.equal(style.transform, 'scale(1, 0.75)');
+  h.player.cycleFit();
+  assert.equal(style.transform, 'none');
+  assert.deepEqual([style.width, style.height, style.left, style.top], ['133%', '133%', '-16.5%', '-16.5%']);
+  assert.equal(h.video.paused, false);
+  h.video.pause();
+  h.player.cycleFit();
+  assert.equal(style.transform, 'none');
+  assert.deepEqual([style.width, style.height, style.left, style.top], ['', '', '', '']);
+  assert.equal(h.video.paused, true);
+  assert.equal(h.video.currentTime, 100);
 });
-test('fit follows video metadata, video size changes and screen dimensions',t=>{
- const h=boot(t);h.root.clientWidth=1920;h.root.clientHeight=1080;h.play();h.player.cycleFit();assert.equal(h.video.style.transform,'scale(1, 1)');h.video.videoWidth=2880;h.video.videoHeight=1080;h.video.emit('loadedmetadata');assert.equal(h.video.style.transform,'scale(1.5, 1.5)');h.player.cycleFit();assert.equal(h.video.style.transform,'scale(1, 1.5)');h.video.videoWidth=1440;h.video.videoHeight=1080;h.video.emit('resize');assert.equal(h.video.style.transform,'scale(1.3333333333333333, 1)');h.root.clientWidth=1440;h.player.updateOptions();assert.equal(h.video.style.transform,'scale(1, 1)');
+test('fit follows video metadata, video size changes and screen dimensions', t => {
+  const h = boot(t);
+  h.root.clientWidth = 1920;
+  h.root.clientHeight = 1080;
+  h.play();
+  const style = h.video.style;
+  h.player.cycleFit();
+  assert.equal(style.transform, 'none');
+  h.video.videoWidth = 2880;
+  h.video.videoHeight = 1080;
+  h.video.emit('loadedmetadata');
+  assert.deepEqual([style.width, style.left], ['150%', '-25%']);
+  h.player.cycleFit();
+  assert.equal(style.transform, 'scale(0.6666666666666666, 1)');
+  h.video.videoWidth = 1440;
+  h.video.emit('resize');
+  assert.deepEqual([style.width, style.left], ['', '']);
+  assert.equal(style.transform, 'scale(1, 0.75)');
+  h.root.clientWidth = 1440;
+  h.player.updateOptions();
+  assert.deepEqual([style.height, style.top], ['', '']);
+  assert.equal(style.transform, 'scale(1, 1)');
 });
 test('audio selects a specific track, the yellow shortcut wraps, and Back closes settings',t=>{
  const h=boot(t);h.play();h.video.audioTracks=[{enabled:true,label:'Russian'},{enabled:false,label:'Dub'},{enabled:false,label:'Original'}];
@@ -81,8 +174,30 @@ test('touch dragging previews until release and time updates preserve the previe
 test('cancelling a touch drag restores position without seeking',t=>{
  const h=boot(t);h.play();const bar=timeline(h);h.player.onPointer(pointer(bar,'pointerdown',700));h.player.onPointer(pointer(bar,'pointercancel',700));assert.equal(h.player.position,100);h.advance(300);assert.equal(h.video.currentTime,100);
 });
-test('native episode picker receives siblings and saves outgoing progress before switching',t=>{
- const calls=[];const h=boot(t,[item(2,230)],{play(...args){calls.push(args);}});h.player.play(files[0]);h.advance(100);const token=calls[0][4];assert.deepEqual(JSON.parse(calls[0][5]).map(f=>f.id),[1,2]);h.player.nativePlayback({token,position:180,duration:1000,closed:true,nextFileId:2});h.advance(100);assert.equal(calls[1][2],230);assert.equal(calls[0][6],'torrent:'+hash);assert.equal(calls[1][6],calls[0][6]);assert.equal(h.app.history().find(f=>f.fileId===1).position,180);
+test('Android receives sibling titles and switches by ID while preserving progress', t => {
+  const calls = [];
+  const h = boot(t, [item(2, 230)], { play(...args) { calls.push(args); } });
+  h.app.files[0].episodeLabel = 'Серия 1';
+  h.app.files[1].episodeLabel = 'Серия 2';
+  h.app.files.push({ id: 7, path: 'Season 1\\Extra.mkv', length: 500 });
+  h.player.play(h.app.files[0]);
+  h.advance(100);
+  assert.equal(calls[0][1], 'Серия 1');
+  assert.deepEqual(JSON.parse(calls[0][5]), [
+    { id: 1, title: 'Серия 1', current: true },
+    { id: 2, title: 'Серия 2', current: false },
+    { id: 7, title: 'Extra.mkv', current: false },
+  ]);
+  h.player.nativePlayback({ token: calls[0][4], position: 180, duration: 1000, closed: true, nextFileId: 2 });
+  h.advance(100);
+  assert.equal(calls[1][1], 'Серия 2');
+  assert.equal(calls[1][2], 230);
+  assert.equal(calls[0][6], 'torrent:' + hash);
+  assert.equal(calls[1][6], calls[0][6]);
+  const saved = h.app.history().find(f => f.fileId === 1);
+  assert.equal(saved.position, 180);
+  assert.equal(saved.episodeLabel, 'Серия 1');
+  assert.equal(saved.title, 'Episode 01.mkv');
 });
 
 test('subtitles select a track or off without affecting playback or metadata',t=>{

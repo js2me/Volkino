@@ -1,6 +1,7 @@
 import { For, Show } from 'solid-js';
 import { withViewModel } from 'mobx-view-model-solid';
 import { DownloadsVM } from '../model';
+import { displayTitle } from '../../../app/services/episode-labels';
 import { ScreenMessage } from '../../../app/ui/screen-message';
 
 export const Downloads = withViewModel(DownloadsVM, ({ model }) => (
@@ -78,7 +79,7 @@ export const Downloads = withViewModel(DownloadsVM, ({ model }) => (
       {(item) => (
         <div class="download-card">
           <div class="download-info">
-            <h2>{item.identity.title}</h2>
+            <h2>{displayTitle(item.identity)}</h2>
             <p class="muted">
               {item.identity.torrentTitle}
               {item.identity.quality ? ' · ' + item.identity.quality + 'p' : ''}
@@ -89,7 +90,7 @@ export const Downloads = withViewModel(DownloadsVM, ({ model }) => (
             </p>
             <Show when={item.state === 'downloading'}>
               <progress
-                aria-label={'Скачивание ' + item.identity.title}
+                aria-label={'Скачивание ' + displayTitle(item.identity)}
                 max={item.total || undefined}
                 value={item.total ? item.received : undefined}
               />

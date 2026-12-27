@@ -9,7 +9,7 @@ const downloads = require('../server/downloads');
 
 async function until(read) {
   for (let attempt = 0; attempt < 200; attempt++) {
-    const value = read();
+    const value = await read();
     if (value) return value;
     await new Promise(resolve => setTimeout(resolve, 10));
   }
@@ -135,7 +135,10 @@ test('authenticated helper API validates torrent file, saves it and serves it af
   const upstream = http.createServer((req, res) => {
     if (req.url === '/torrents') {
       req.resume(); res.setHeader('Content-Type', 'application/json');
-      return res.end(JSON.stringify({ hash, title: 'Offline movie', file_stats: [{ id: 1, path: 'movie.mp4', length: 10 }] }));
+      return res.end(JSON.stringify({ hash, title: 'Offline movie', file_stats: [
+        { id: 1, path: 'movie.mp4', length: 10 },
+        { id: 37, path: 'Dub/Show.S02E03.mp4', length: 10 },
+      ] }));
     }
     res.setHeader('Content-Type', 'video/mp4'); res.end('0123456789');
   });
@@ -168,17 +171,26 @@ test('authenticated helper API validates torrent file, saves it and serves it af
   assert(emptyLibrary.storage.total > 0);
   assert.equal(emptyLibrary.storage.used, emptyLibrary.storage.total - emptyLibrary.storage.free);
   assert.equal((await api('downloads/save', { hash, fileId: 99 })).status, 400);
-  const response = await api('downloads/save', { hash, fileId: 1 });
+  const response = await api('downloads/save', { hash, fileId: 1, episodeLabel: 'untrusted title' });
   assert.equal(response.status, 200); const saved = await response.json();
-  for (let attempt = 0; attempt < 100; attempt++) {
-    const items = (await (await api('downloads')).json()).items;
-    if (items[0].state === 'ready') break;
-    await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(saved.identity.episodeLabel, undefined);
+  assert.equal(saved.identity.title, 'movie.mp4');
+  async function mostRecent() {
+    const { items } = await (await api('downloads')).json();
+    return items[0];
   }
-  assert.equal((await (await api('downloads')).json()).items[0].state, 'ready');
+  await until(async () => (await mostRecent()).state === 'ready');
+  const episodeLabel = '2 сезон 3 серия · вариант 1';
+  const episode = await (await api('downloads/save', { hash, fileId: 37, episodeLabel })).json();
+  assert.equal(episode.identity.episodeLabel, episodeLabel);
+  assert.equal(episode.identity.fileName, 'Dub/Show.S02E03.mp4');
+  assert.equal(episode.identity.title, 'Show.S02E03.mp4');
+  await until(async () => (await mostRecent()).state === 'ready');
+  assert.equal((await (await api('downloads/save', { hash, fileId: 37 })).json()).id, episode.id);
   child.kill(); await once(child, 'exit');
   upstream.closeAllConnections(); await new Promise(resolve => upstream.close(resolve));
   await launch(); token = (await (await fetch(base + '/api/session')).json()).token;
+  assert.equal((await mostRecent()).identity.episodeLabel, episodeLabel);
   const playback = await fetch(base + saved.url, { headers: { Range: 'bytes=2-4' } });
   assert.equal(playback.status, 206); assert.equal(await playback.text(), '234');
   assert.equal((await api('downloads/remove', { id: saved.id })).status, 200);

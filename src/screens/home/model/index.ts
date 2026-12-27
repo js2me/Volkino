@@ -1,15 +1,37 @@
-import { action, makeObservable, observable, runInAction } from 'mobx';
+import {
+  action,
+  computed,
+  makeObservable,
+  observable,
+  runInAction,
+} from 'mobx';
 import type { ViewModelParams } from 'mobx-view-model';
 import { VM } from '../../../shared/lib/mobx';
 import type { HomeData } from '../../../shared/types/screens';
+import type { CatalogItem } from '../../../globals/catalog';
+import { watchState } from '../../../app/services/history';
 
 export class HomeVM extends VM {
   data: HomeData | null = null;
   loading = false;
   error = '';
   private request = 0;
+  pickTitle() {
+    const items: CatalogItem[] = [];
+    this.data?.sections.forEach((section) =>
+      items.push(...section.items.slice(0, 18)),
+    );
+    this.globals.pickTitle('home', items);
+  }
+  get continueWatching() {
+    return this.globals
+      .history()
+      .filter((item) => watchState(item) === 'watching')
+      .slice(0, 8);
+  }
   private restoreFocus() {
     this.afterRender((root) => {
+      if (this.globals.restoreShuffleFocus()) return;
       const cards = Array.from(
         root.querySelectorAll<HTMLButtonElement>('[data-catalog-id]'),
       );
@@ -31,6 +53,7 @@ export class HomeVM extends VM {
     makeObservable(this, {
       data: observable.ref,
       loading: observable,
+      continueWatching: computed,
       error: observable,
       load: action,
     });

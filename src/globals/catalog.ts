@@ -22,6 +22,34 @@ export interface CatalogItem {
   description?: string;
 }
 
+export type DetailOrigin = 'home' | 'catalog' | 'watchlist';
+
+/** Repeated draws visit every distinct card before beginning a new cycle. */
+export class TitleShuffle {
+  private seen = new Set<string>();
+  private last = '';
+
+  pick(items: CatalogItem[]) {
+    const unique = new Map(items.map((item) => [item.id, item] as const));
+    for (const id of this.seen) {
+      if (!unique.has(id)) this.seen.delete(id);
+    }
+    const all = Array.from(unique.values());
+    if (!all.length) return;
+    let remaining = all.filter((item) => !this.seen.has(item.id));
+    if (!remaining.length) {
+      this.seen.clear();
+      remaining = all.filter(
+        (item) => item.id !== this.last || all.length === 1,
+      );
+    }
+    const item = remaining[Math.floor(Math.random() * remaining.length)];
+    this.seen.add(item.id);
+    this.last = item.id;
+    return item;
+  }
+}
+
 export type Genres = Record<Filters['type'], { id: string; name: string }[]>;
 
 export interface CatalogData {
@@ -107,6 +135,8 @@ export interface CatalogPage {
   retry(): void;
   loadMore(): void;
   open(item: CatalogItem, scroll: number): void;
+  isSaved(id: string): boolean;
+  pickTitle(): void;
 }
 
 /** Send identity hints only when searching from a selected catalogue card. */

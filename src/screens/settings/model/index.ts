@@ -1,4 +1,4 @@
-import { action, makeObservable, observable, runInAction } from 'mobx';
+import { action, makeObservable, observable, runInAction, set } from 'mobx';
 import type { ViewModelParams } from 'mobx-view-model';
 import { VM } from '../../../shared/lib/mobx';
 import type { Config } from '../../../app/services/types';
@@ -158,7 +158,7 @@ export class SettingsVM extends VM {
     this[field] = value;
   }
   set(key: keyof SettingsVM['draft'], value: string | number) {
-    Object.assign(this.draft, { [key]: value });
+    set(this.draft, key, value);
   }
   private update(data: object, done: () => void) {
     this.globals.api<Config>('config', data, (error, config) => {

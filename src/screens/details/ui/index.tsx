@@ -1,7 +1,11 @@
-import { For, Show } from 'solid-js';
+import { Show } from 'solid-js';
+import { Portal } from 'solid-js/web';
+import { ShuffleButton } from '../../../app/ui/shuffle-button';
+import { WatchlistButton } from '../../../app/ui/watchlist-button';
 import { withViewModel } from 'mobx-view-model-solid';
 import { DetailsVM } from '../model';
-import { TorrentRow } from '../../../app/ui/torrent-row';
+import { TorrentResults } from '../../../app/ui/torrent-results';
+import { TitleInfo } from '../../../app/ui/title-info';
 export const Details = withViewModel(DetailsVM, ({ model }) => {
   return (
     <div
@@ -10,6 +14,19 @@ export const Details = withViewModel(DetailsVM, ({ model }) => {
       }}
     >
       <div id="detail-summary">
+        <Show when={model.globals.otherTitles.length}>
+          <Portal mount={document.getElementById('screen-header-tools')!}>
+            <ShuffleButton
+              again
+              onPick={() =>
+                model.globals.pickTitle(
+                  model.globals.detailOrigin,
+                  model.globals.otherTitles,
+                )
+              }
+            />
+          </Portal>
+        </Show>
         <Show when={model.item}>
           {(item) => (
             <>
@@ -57,10 +74,28 @@ export const Details = withViewModel(DetailsVM, ({ model }) => {
                     <button class="btn primary" onClick={model.filmix}>
                       Смотреть через Filmix
                     </button>
+                    <WatchlistButton
+                      saved={model.globals.watchlist.ids.has(item().id)}
+                      toggle={() => model.globals.toggleWatchlist(item())}
+                    />
+                    <button
+                      id="open-online"
+                      class="btn"
+                      onClick={() =>
+                        model.globals.openOnline(
+                          item().title,
+                          item().originalTitle || item().searchTitle,
+                        )
+                      }
+                    >
+                      Ещё источники
+                    </button>
                     <button class="btn" onClick={model.back}>
                       {model.globals.detailOrigin === 'catalog'
                         ? 'В каталог'
-                        : 'На главную'}
+                        : model.globals.detailOrigin === 'watchlist'
+                          ? 'К списку'
+                          : 'На главную'}
                     </button>
                   </div>
                 </div>
@@ -69,8 +104,13 @@ export const Details = withViewModel(DetailsVM, ({ model }) => {
           )}
         </Show>
       </div>
+      <Show when={model.item}>
+        <TitleInfo />
+      </Show>
       <section class="detail-torrents">
-        <h2>Раздачи</h2>
+        <Show when={!model.results.length}>
+          <h2>Раздачи</h2>
+        </Show>
         <Show
           when={
             model.item?.provider === 'filmix' &&
@@ -99,36 +139,7 @@ export const Details = withViewModel(DetailsVM, ({ model }) => {
             </Show>
           </Show>
           <Show when={model.results.length}>
-            <div class="section-head">
-              <h2>{model.results.length} раздач</h2>
-              <select
-                id="torrent-sort"
-                class="input sort"
-                aria-label="Сортировка"
-                value={model.sort}
-                onChange={(event) => {
-                  model.setSort(event.currentTarget.value);
-                }}
-              >
-                <option value="seeders">Сначала больше сидов</option>
-                <option value="size">Сначала меньше размер</option>
-              </select>
-            </div>
-            <For each={model.sorted}>
-              {(result, index) => (
-                <TorrentRow
-                  number={index() + 1}
-                  title={result.title}
-                  meta={[
-                    { text: model.globals.bytes(result.size) },
-                    { text: '↑ ' + result.seeders + ' сидов', cls: 'seed' },
-                    { text: result.tracker },
-                    { text: result.quality },
-                  ]}
-                  onOpen={() => model.openTorrent(result, index())}
-                />
-              )}
-            </For>
+            <TorrentResults model={model} />
           </Show>
         </div>
       </section>

@@ -1,11 +1,13 @@
 import type { HistoryItem, ServerTorrent } from '../../shared/types/screens';
 import type { AudioFixMode } from '../audio/graph';
+import type { Libraries, OnlineRef } from './online';
 
 export type View =
   | 'home'
   | 'latest'
   | 'catalog'
   | 'search'
+  | 'watchlist'
   | 'history'
   | 'downloads'
   | 'torrents'
@@ -13,8 +15,10 @@ export type View =
   | 'magnet'
   | 'details'
   | 'filmix-search'
+  | 'online'
   | 'files';
 export interface Config {
+  libraries?: Libraries;
   seekStep?: number;
   audioFix?: AudioFixMode;
   webosAudio?: boolean;
@@ -39,6 +43,7 @@ export interface Config {
 export interface MediaFile {
   id: number;
   path: string;
+  episodeLabel?: string;
   length: number;
   voice?: string;
   season?: number;
@@ -72,11 +77,13 @@ export interface NativePlayback {
   completed?: boolean;
   closed?: boolean;
   nextFileId?: number;
+  sleepUntil?: number;
   error?: string;
 }
 export type SavedHistory = HistoryItem & { completed?: boolean };
 
 export type FilesRequest =
+  | { source: 'online'; online: OnlineRef; title: string; resume?: HistoryItem }
   | { source: 'torrent'; link: string; title: string; resume?: HistoryItem }
   | { source: 'filmix'; id: number; title: string; resume?: HistoryItem };
 

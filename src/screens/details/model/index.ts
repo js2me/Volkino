@@ -1,12 +1,6 @@
-import {
-  action,
-  computed,
-  makeObservable,
-  observable,
-  runInAction,
-} from 'mobx';
+import { action, makeObservable, observable, runInAction } from 'mobx';
 import type { ViewModelParams } from 'mobx-view-model';
-import { VM } from '../../../shared/lib/mobx';
+import { TorrentResultsVM } from '../../../app/ui/torrent-results/model';
 import {
   preferredTitle,
   titleSearchParams,
@@ -14,113 +8,96 @@ import {
 } from '../../../globals/catalog';
 import type { SearchResult } from '../../../shared/types/screens';
 
-type Details = CatalogItem & { metadata?: string; description?: string };
-export class DetailsVM extends VM {
-  item: Details | null;
+export class DetailsVM extends TorrentResultsVM {
+  item: CatalogItem | null;
   loading = false;
-  results: SearchResult[];
   status: string;
   error: boolean;
-  sort: string;
   private request = 0;
   constructor(params: ViewModelParams) {
     super(params);
     this.item = this.globals.detailItem;
-    this.results = this.globals.state.results;
     this.status = this.globals.state.searchStatus?.text || '';
     this.error = !!this.globals.state.searchStatus?.error;
-    this.sort = this.globals.state.sort;
     makeObservable(this, {
       item: observable.ref,
       loading: observable,
-      results: observable.ref,
       status: observable,
       error: observable,
-      sort: observable,
-      sorted: computed,
       runSearch: action.bound,
-      setSort: action.bound,
       openTorrent: action.bound,
       filmix: action.bound,
       back: action.bound,
     });
   }
-  get sorted() {
-    return this.sort === 'size'
-      ? this.results
-          .slice()
-          .sort(
-            (a, b) =>
-              this.globals.sizeNumber(a.size) - this.globals.sizeNumber(b.size),
-          )
-      : this.results;
-  }
   protected didMount() {
-    if (this.globals.detailsNeedsLoad && this.item) {
+    const item = this.item;
+    if (!item) return;
+    const status = this.globals.state.searchStatus;
+    // Opening Filmix can interrupt either request. On BACK, restart only
+    // unfinished requests and keep any results the viewer already filtered.
+    if (status?.pending || (!status && item.provider !== 'filmix'))
+      this.runSearch();
+    if (this.globals.detailsNeedsLoad) this.loadDetails(item);
+    this.afterRender((root) => {
+      if (this.globals.restoreOnlineFocus(root)) return;
+      const rows = root.querySelectorAll<HTMLButtonElement>(
+        '#search-results .torrent',
+      );
+      (
+        rows[Math.min(this.globals.detailTorrentIndex, rows.length - 1)] ||
+        root.querySelector<HTMLButtonElement>('button')
+      )?.focus();
+      const main = document.getElementById('main');
+      if (main) main.scrollTop = this.globals.detailScroll;
+    });
+  }
+  private loadDetails(item: CatalogItem) {
+    if (
+      item.provider &&
+      item.provider !== 'filmix' &&
+      item.provider !== 'vilkadb'
+    ) {
       this.globals.detailsNeedsLoad = false;
-      const item = this.item;
-      if (item.provider !== 'filmix') this.runSearch();
-      if (
-        item.provider &&
-        item.provider !== 'filmix' &&
-        item.provider !== 'vilkadb'
-      ) {
-        this.afterRender((root) =>
-          root.querySelector<HTMLButtonElement>('button')?.focus(),
-        );
-        return;
-      }
-      this.loading = true;
-      this.globals.api<Details>(
-        'catalog/item?key=' + encodeURIComponent(item.id),
-        null,
-        (error, data) => {
-          if (this.unmountSignal.aborted) return;
-          runInAction(() => {
-            this.loading = false;
-            if (error) return;
-            const previousSearch = titleSearchParams(item);
-            this.item = {
-              ...item,
-              ...data,
-              type: data.type || item.type,
-              poster: data.poster || item.poster,
-            };
-            this.globals.detailItem = this.item;
-            const query = preferredTitle(this.item);
-            if (
-              query !== this.globals.state.query ||
-              previousSearch !== titleSearchParams(this.item)
-            ) {
-              this.globals.state.query = query;
-              if (item.provider !== 'filmix') this.runSearch();
-            }
-          });
-        },
-      );
-      this.afterRender((root) =>
-        root.querySelector<HTMLButtonElement>('button')?.focus(),
-      );
-    } else {
-      this.afterRender((root) => {
-        const rows = root.querySelectorAll<HTMLButtonElement>(
-          '#search-results .torrent',
-        );
-        (
-          rows[Math.min(this.globals.detailTorrentIndex, rows.length - 1)] ||
-          root.querySelector<HTMLButtonElement>('button')
-        )?.focus();
-        const main = document.getElementById('main');
-        if (main) main.scrollTop = this.globals.detailScroll;
-      });
+      return;
     }
+    this.loading = true;
+    this.globals.api<CatalogItem>(
+      'catalog/item?key=' + encodeURIComponent(item.id),
+      null,
+      (error, data) => {
+        if (this.unmountSignal.aborted) return;
+        runInAction(() => {
+          this.loading = false;
+          this.globals.detailsNeedsLoad = false;
+          if (error) return;
+          this.item = {
+            ...item,
+            ...data,
+            type: data.type || item.type,
+            poster: data.poster || item.poster,
+            description: data.description || item.description,
+          };
+          this.globals.detailItem = this.item;
+          this.globals.watchlist.complete(this.item);
+          const query = preferredTitle(this.item);
+          if (
+            query !== this.globals.state.query ||
+            titleSearchParams(item) !== titleSearchParams(this.item)
+          ) {
+            this.globals.state.query = query;
+            if (item.provider !== 'filmix') this.runSearch();
+          }
+        });
+      },
+    );
   }
   runSearch() {
     const request = ++this.request;
     this.results = [];
     this.status = 'Ищем раздачи…';
     this.error = false;
-    this.saveResults();
+    this.saveResults(true);
     this.globals.api<{ results: SearchResult[]; hint?: string }>(
       'search?q=' +
         encodeURIComponent(this.globals.state.query) +
@@ -137,13 +114,16 @@ export class DetailsVM extends VM {
       },
     );
   }
-  private saveResults() {
+  private saveResults(pending = false) {
+    const { quality, seeded } = this.globals.state.searchStatus || {};
     this.globals.state.results = this.results;
-    this.globals.state.searchStatus = { text: this.status, error: this.error };
-  }
-  setSort(sort: string) {
-    this.sort = sort;
-    this.globals.state.sort = sort;
+    this.globals.state.searchStatus = {
+      text: this.status,
+      error: this.error,
+      pending,
+      quality,
+      seeded,
+    };
   }
   openTorrent(result: SearchResult, index: number) {
     this.globals.detailScroll = document.getElementById('main')?.scrollTop || 0;

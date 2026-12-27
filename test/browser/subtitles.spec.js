@@ -158,7 +158,7 @@ test('LG restores the selected subtitle when opening another episode', async ({ 
   await page.keyboard.press('Escape');
   await page.keyboard.press('ArrowDown');
   await page.locator('.episode-card').nth(1).click();
-  await expect(page.locator('#playing-title')).toHaveText('Серия 2.mp4');
+  await expect(page.locator('#playing-title')).toHaveText('2 серия');
   await expect.poll(() => requests).toEqual([{mediaId:'_episode1',index:2},{mediaId:'_episode2',index:3}]);
   await page.keyboard.press('ArrowUp');
   await page.locator('#player-subtitles').click();

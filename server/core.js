@@ -40,6 +40,11 @@ function files(status) {
     return { id: f.id, path: f.path, length: f.length };
   }).sort(function (a, b) { return a.path.localeCompare(b.path, undefined, { numeric: true }); });
 }
+// Display-only metadata. File IDs, paths and download keys always come from TorrServer.
+function validEpisodeLabel(value) {
+  return typeof value === 'string' && value.length <= 64 &&
+    /^(?:(?:\d{1,2} сезон )?\d{1,4}(?: серия|–\d{1,4} серии)|Спецвыпуск \d{1,4}|Спецвыпуски \d{1,4}–\d{1,4})(?: · вариант \d{1,6})?$/.test(value);
+}
 function vilkaResults(page) {
   if (!page || !Array.isArray(page.channels)) throw new Error('VilkaDB вернул неизвестный формат страницы');
   return normalize(page.channels.filter(function (c) { return /^magnet:/i.test(c.stream_url || ''); }).map(function (c) {
@@ -59,4 +64,4 @@ function streamPath(torrentHash, fileId, preload) {
   if (!/^\d+$/.test(String(fileId)) || Number(fileId) < 1) throw new Error('Некорректный номер файла');
   return '/stream/video?link=' + encodeURIComponent(torrentHash) + '&index=' + Number(fileId) + (preload ? '&preload&stat' : '&play');
 }
-module.exports = { clean: clean, validBase: validBase, torrentLink: torrentLink, normalize: normalize, vilkaResults: vilkaResults, files: files, hash: hash, streamPath: streamPath };
+module.exports = { clean: clean, validBase: validBase, torrentLink: torrentLink, normalize: normalize, vilkaResults: vilkaResults, files: files, validEpisodeLabel: validEpisodeLabel, hash: hash, streamPath: streamPath };

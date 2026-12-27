@@ -44,6 +44,20 @@ test('statfs errors fall back to df and a full disk reports zero free bytes', as
   assert.deepEqual(await storage.read(os.tmpdir()), { total: 1024000, free: 0, used: 1024000 });
 });
 
+test('Android 6 uses the POSIX df applet and available blocks from Toybox', async t => {
+  const original = fs.existsSync;
+  t.mock.method(fs, 'existsSync', file => file === '/system/bin/toybox' || original(file));
+  t.mock.method(fs, 'statfs', (target, callback) => callback(new Error('Unsupported')));
+  t.mock.method(childProcess, 'execFile', (file, args, options, callback) => {
+    assert.equal(file, '/system/bin/toybox');
+    assert.deepEqual(args, ['df', '-Pk', os.tmpdir()]);
+    callback(null, 'Filesystem      1K-blocks\tUsed  Available Use% Mounted on\n/dev/block/vdc    6159936     913280    5230272  15% /data\n');
+  });
+  const result = await storage.read(os.tmpdir());
+  assert.equal(result.free, 5230272 * 1024);
+  assert.equal(result.total, 6159936 * 1024);
+});
+
 test('unavailable or invalid disk information is returned as null', async t => {
   const originalStatfs = fs.statfs;
   fs.statfs = undefined;

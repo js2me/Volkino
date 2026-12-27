@@ -144,7 +144,7 @@ test('phone player controls work before and after rotating the screen', async ({
   await page.locator('#touch-episodes').click();
   await expect(page.locator('.episode-card')).toHaveCount(4);
   await page.locator('.episode-card').nth(1).click();
-  await expect(page.locator('#playing-title')).toHaveText('Серия 2.mp4');
+  await expect(page.locator('#playing-title')).toHaveText('2 серия');
   await page.locator('#touch-exit').click();
   await expect(page.locator('#player')).toBeHidden();
   await fitsScreen(page);

@@ -2,7 +2,10 @@ import { For, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { useViewModel, withViewModel } from 'mobx-view-model-solid';
 import { HomeVM } from '../model';
+import { progress } from '../../../app/services/history';
+import { displayTitle } from '../../../app/services/episode-labels';
 import { PosterCard } from '../../../app/ui/poster-card';
+import { ShuffleButton } from '../../../app/ui/shuffle-button';
 import { ScreenMessage } from '../../../app/ui/screen-message';
 
 export const Home = withViewModel(HomeVM, () => {
@@ -14,6 +17,38 @@ export const Home = withViewModel(HomeVM, () => {
       }}
       class="home-screen"
     >
+      <Show when={model.continueWatching.length}>
+        <section class="home-section home-continue">
+          <h2>Продолжить просмотр</h2>
+          <div class="continue-row">
+            <For each={model.continueWatching}>
+              {(item) => (
+                <button
+                  class="continue-card"
+                  onClick={() => model.globals.resume(item)}
+                >
+                  <span class="continue-name">
+                    {displayTitle(item)}
+                    {item.torrentTitle &&
+                    item.torrentTitle !== displayTitle(item)
+                      ? ' · ' + item.torrentTitle
+                      : ''}
+                  </span>
+                  <span class="muted">
+                    {model.globals.time(item.position)}
+                    {item.duration > 0
+                      ? ' / ' + model.globals.time(item.duration)
+                      : ''}
+                  </span>
+                  <span class="continue-track">
+                    <span style={{ width: progress(item) + '%' }} />
+                  </span>
+                </button>
+              )}
+            </For>
+          </div>
+        </section>
+      </Show>
       <Show when={model.loading}>
         <ScreenMessage
           title="Подбираем, что посмотреть…"
@@ -35,8 +70,14 @@ export const Home = withViewModel(HomeVM, () => {
         {(data) => (
           <>
             <Portal mount={document.getElementById('screen-header-tools')!}>
+              <Show
+                when={data().sections.some((section) => section.items.length)}
+              >
+                <ShuffleButton onPick={() => model.pickTitle()} />
+              </Show>
               <button
                 class="btn home-intro"
+                aria-label="Поиск по названию"
                 onClick={() => model.globals.search()}
               >
                 <svg
@@ -51,46 +92,9 @@ export const Home = withViewModel(HomeVM, () => {
                   <circle cx="10" cy="10" r="6.5" />
                   <path d="m15 15 6 6" />
                 </svg>
-                Поиск по названию
+                Поиск<span class="home-search-label"> по названию</span>
               </button>
             </Portal>
-            <Show when={model.globals.history().length}>
-              <section class="home-section home-continue">
-                <h2>Продолжить просмотр</h2>
-                <div class="continue-row">
-                  <For each={model.globals.history().slice(0, 8)}>
-                    {(item) => (
-                      <button
-                        class="continue-card"
-                        onClick={() => model.globals.resume(item)}
-                      >
-                        <span class="continue-name">{item.title}</span>
-                        <span class="muted">
-                          {item.position > 0
-                            ? model.globals.time(item.position) +
-                              ' / ' +
-                              model.globals.time(item.duration)
-                            : 'Открыто · начать просмотр'}
-                        </span>
-                        <span class="continue-track">
-                          <span
-                            style={{
-                              width:
-                                (item.duration
-                                  ? Math.min(
-                                      100,
-                                      (100 * item.position) / item.duration,
-                                    )
-                                  : 0) + '%',
-                            }}
-                          />
-                        </span>
-                      </button>
-                    )}
-                  </For>
-                </div>
-              </section>
-            </Show>
             <For each={data().sections}>
               {(section, index) => (
                 <section
@@ -106,6 +110,7 @@ export const Home = withViewModel(HomeVM, () => {
                       {(item) => (
                         <PosterCard
                           item={item}
+                          saved={model.globals.watchlist.ids.has(item.id)}
                           onOpen={() => model.globals.openItem(item, 'home')}
                         />
                       )}

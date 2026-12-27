@@ -9,8 +9,10 @@ import type {
   SavedHistory,
 } from '../services/types';
 import { key as historyKey } from '../services/history';
+import { providerNames, qualityFor } from '../services/online';
 import { audioProcessor } from '../audio/processor';
 import { audioFixNames, type AudioFixMode } from '../audio/graph';
+import { applyRate, savedRate, SleepTimer } from './playback-settings';
 import {
   findTrack,
   trackChoice,
@@ -62,7 +64,9 @@ interface Playback {
   started: number;
   lastSave: number;
   failed?: boolean;
+  pausedByTimer?: boolean;
   nativeToken?: string;
+  nativeSleepUntil: number;
   nativePlayback?: { currentTime: number; duration: number };
   trackScope: string;
   tracks: TrackPreferences;
@@ -83,6 +87,8 @@ export class PlayerVM extends VM {
   paused = true;
   position = 0;
   duration = 0;
+  rate = savedRate();
+  readonly sleepTimer = new SleepTimer(() => this.pauseForSleep());
   fitIndex = 0;
   audioOptions = [unavailableTrack];
   audioSelection = NO_TRACK;
@@ -128,7 +134,15 @@ export class PlayerVM extends VM {
       : 30;
   }
   get title() {
-    return this.playing?.file.path.split('/').pop() || '';
+    return this.playing ? this.episodeTitle(this.playing.file) : '';
+  }
+  episodeTitle(file: MediaFile) {
+    if (!this.playing?.identity.source && file.episodeLabel)
+      return file.episodeLabel;
+    return file.path.split(/[\\/]/).pop() || '';
+  }
+  private get pauseLabel() {
+    return this.playing?.pausedByTimer ? 'Пауза по таймеру сна' : 'Пауза';
   }
   get fitLabel() {
     return [
@@ -159,6 +173,8 @@ export class PlayerVM extends VM {
         paused: observable,
         position: observable,
         duration: observable,
+        rate: observable,
+        chooseRate: action.bound,
         fitIndex: observable,
         audioOptions: observable.ref,
         audioSelection: observable,
@@ -262,15 +278,17 @@ export class PlayerVM extends VM {
         this.status =
           'Перемотка к ' +
           this.globals.time(position) +
-          (this.globals.source === 'filmix'
-            ? ' · ждём данные Filmix…'
-            : ' · ждём данные от TorrServer…');
+          (this.globals.source === 'online'
+            ? ' · ждём данные от ' + this.onlineName + '…'
+            : this.globals.source === 'filmix'
+              ? ' · ждём данные Filmix…'
+              : ' · ждём данные от TorrServer…');
         this.backVisible = true;
         this.showOverlay();
       }),
       onDone: action(() => {
         if (this.playing) {
-          this.status = this.video.paused ? 'Пауза' : '';
+          this.status = this.video.paused ? this.pauseLabel : '';
           this.backVisible = false;
           this.showOverlay();
         }
@@ -305,7 +323,16 @@ export class PlayerVM extends VM {
       for (const type of ['addtrack', 'removetrack', 'change'])
         video.audioTracks.addEventListener(type, this.updateOptions);
   }
-  play(file: MediaFile, resume = 0, download?: DownloadItem) {
+  private get onlineName() {
+    const ref = this.playing?.identity.online;
+    return ref ? providerNames[ref.provider] : 'источника';
+  }
+  play(
+    file: MediaFile,
+    resume = 0,
+    download?: DownloadItem,
+    nativeSleepUntil = 0,
+  ) {
     if (!this.seekControl) return;
     this.cancelDrag();
     this.stopSubtitleOverlay();
@@ -330,13 +357,14 @@ export class PlayerVM extends VM {
     this.playing = {
       file,
       download,
+      nativeSleepUntil,
       started: Date.now(),
       lastSave: 0,
       trackScope: '',
       tracks: {},
       identity: {
         downloadId: undefined,
-        hash: this.globals.source === 'filmix' ? '' : this.globals.hash,
+        hash: this.globals.source === 'torrent' ? this.globals.hash : '',
         fileId: file.id,
         fileName: file.path,
         title: file.path.split('/').pop() || '',
@@ -345,29 +373,40 @@ export class PlayerVM extends VM {
         link:
           this.globals.originalLink ||
           'magnet:?xt=urn:btih:' + this.globals.hash,
-        ...(this.globals.source === 'filmix'
+        ...(this.globals.source === 'online'
           ? {
-              source: 'filmix' as const,
-              filmixId: this.globals.filmixId,
-              voice: file.voice,
+              source: 'online' as const,
+              online: this.globals.onlineRef,
               season: file.season,
-              quality: this.globals.filmixQuality,
+              quality: this.globals.onlineQuality,
             }
-          : {}),
+          : this.globals.source === 'filmix'
+            ? {
+                source: 'filmix' as const,
+                filmixId: this.globals.filmixId,
+                voice: file.voice,
+                season: file.season,
+                quality: this.globals.filmixQuality,
+              }
+            : {}),
       },
     };
     const current = this.playing;
     if (download)
       current.identity = { ...download.identity, downloadId: download.id };
+    if (!current.identity.source && file.episodeLabel)
+      current.identity.episodeLabel = file.episodeLabel;
     current.trackScope = trackScope(current.identity);
     current.tracks = this.trackPreferences.read(current.trackScope);
     this.resume = resume;
     this.visible = true;
     this.status = download
       ? 'Открываем скачанное видео…'
-      : this.globals.source === 'filmix'
-        ? 'Загружаем видео Filmix…'
-        : 'Буферизация · получаем данные от TorrServer…';
+      : this.globals.source === 'online'
+        ? 'Загружаем видео · ' + this.onlineName + '…'
+        : this.globals.source === 'filmix'
+          ? 'Загружаем видео Filmix…'
+          : 'Буферизация · получаем данные от TorrServer…';
     this.backVisible = true;
     this.audioStatus = '';
     this.audioFixMode = this.globals.config.audioFix || 'off';
@@ -378,12 +417,12 @@ export class PlayerVM extends VM {
       root.querySelector<HTMLElement>('#player-back')?.focus(),
     );
     if (!window.TWNativePlayer) this.attachAudio(current);
-    if (!download && current.identity.source !== 'filmix')
+    if (!download && !current.identity.source)
       this.globals.api(
         'preload',
         { hash: current.identity.hash, index: file.id },
         action((error) => {
-          if (this.playing === current && error)
+          if (this.playing === current && error && !current.pausedByTimer)
             this.status =
               'Предзагрузка: ' + error.message + ' · пробуем открыть поток';
         }),
@@ -394,21 +433,26 @@ export class PlayerVM extends VM {
         this.startVideo(current, download.url);
         return;
       }
-      if (current.identity.source === 'filmix') {
+      if (current.identity.source) {
+        const online = current.identity.online;
         const levels = file.qualities || [];
-        const quality =
-          levels.find((q) => q <= (current.identity.quality || 0)) || levels[0];
-        current.identity.quality = quality;
+        const quality = online
+          ? qualityFor(file, current.identity.quality || 0)
+          : levels.find((q) => q <= (current.identity.quality || 0)) ||
+            levels[0];
+        if (!online) current.identity.quality = quality;
         this.globals.api<{ url: string }>(
-          'filmix/play',
-          {
-            id: current.identity.filmixId,
-            fileId: file.id,
-            voice: file.voice,
-            quality,
-          },
+          online ? 'online/play' : 'filmix/play',
+          online
+            ? { ...online, fileId: file.id, quality }
+            : {
+                id: current.identity.filmixId,
+                fileId: file.id,
+                voice: file.voice,
+                quality,
+              },
           action((error, data) => {
-            if (this.playing !== current) return;
+            if (this.playing !== current || current.failed) return;
             if (error) {
               clearTimeout(this.deadline);
               current.failed = true;
@@ -437,12 +481,15 @@ export class PlayerVM extends VM {
       current.failed = true;
       this.status = current.download
         ? 'Не удалось открыть скачанное видео. Проверьте файл или скачайте его заново.'
-        : current.identity.source === 'filmix'
-          ? 'Не удалось начать просмотр Filmix за 60 секунд. Проверьте доступность видео и выберите другое качество.'
-          : 'Не удалось начать просмотр за 60 секунд. Проверьте сидов и выберите другую раздачу; её видео или аудио также могут не поддерживаться телевизором.';
+        : current.identity.online
+          ? this.onlineName +
+            ' не отвечает. Попробуйте другое качество или источник.'
+          : current.identity.source === 'filmix'
+            ? 'Не удалось начать просмотр Filmix за 60 секунд. Проверьте доступность видео и выберите другое качество.'
+            : 'Не удалось начать просмотр за 60 секунд. Проверьте сидов и выберите другую раздачу; её видео или аудио также могут не поддерживаться телевизором.';
       this.showOverlay();
     }, 60000);
-    if (!download && current.identity.source !== 'filmix') this.poll(current);
+    if (!download && !current.identity.source) this.poll(current);
   }
   private startVideo(current: Playback, url: string) {
     if (this.playing !== current) return;
@@ -455,7 +502,7 @@ export class PlayerVM extends VM {
         .filter((file) => this.folder(file) === this.folder(current.file))
         .map((file) => ({
           id: file.id,
-          title: file.path.replace(/\\/g, '/').split('/').pop(),
+          title: this.episodeTitle(file),
           current: file.id === current.file.id,
         }));
       try {
@@ -467,6 +514,7 @@ export class PlayerVM extends VM {
           current.nativeToken,
           JSON.stringify(episodes),
           current.trackScope,
+          current.nativeSleepUntil,
         );
       } catch (error) {
         this.stop();
@@ -478,9 +526,10 @@ export class PlayerVM extends VM {
     }
     this.video.src = url;
     this.video.load();
+    if (current.pausedByTimer) return;
     this.video.play()?.catch(
       action((error) => {
-        if (this.playing === current) {
+        if (this.playing === current && !current.pausedByTimer) {
           this.status = 'Не удалось начать просмотр: ' + error.message;
           this.showOverlay();
         }
@@ -501,7 +550,7 @@ export class PlayerVM extends VM {
       );
       this.stop();
       if (result.error) this.globals.toast(result.error);
-      if (next) this.selectFile(next);
+      if (next) this.selectFile(next, result.sleepUntil);
     }
   }
   private poll(current: Playback) {
@@ -519,6 +568,7 @@ export class PlayerVM extends VM {
           if (
             this.playing !== current ||
             current.failed ||
+            current.pausedByTimer ||
             this.video.readyState >= 3
           )
             return;
@@ -635,6 +685,7 @@ export class PlayerVM extends VM {
       });
   }
   stop() {
+    this.sleepTimer.set(0);
     this.stopSubtitleOverlay();
     this.cancelDrag();
     this.closeOptions();
@@ -659,9 +710,14 @@ export class PlayerVM extends VM {
     if (this.returnFocus?.isConnected) this.returnFocus.focus();
     else this.globals.focusFirst();
   }
-  selectFile(file: MediaFile) {
+  selectFile(file: MediaFile, nativeSleepUntil = 0) {
     const previous = this.globals.watchedFile(file);
-    this.play(file, previous && !previous.completed ? previous.position : 0);
+    this.play(
+      file,
+      previous && !previous.completed ? previous.position : 0,
+      undefined,
+      nativeSleepUntil,
+    );
   }
   saveHistory(opening = false, completed = false) {
     const current = this.playing;
@@ -693,9 +749,26 @@ export class PlayerVM extends VM {
   }
   private pauseAndSave() {
     if (this.playing) {
+      this.seekControl.pausedIntent(true);
       this.video.pause();
       this.saveHistory();
     }
+  }
+  private pauseForSleep() {
+    if (!this.playing || this.playing.failed || window.TWNativePlayer) return;
+    this.playing.pausedByTimer = true;
+    clearTimeout(this.deadline);
+    clearTimeout(this.playerTimer);
+    this.pauseAndSave();
+    this.paused = true;
+    this.backVisible = false;
+    this.status = this.pauseLabel;
+    this.showOverlay();
+  }
+  chooseRate(rate: number) {
+    if (!this.playing || window.TWNativePlayer) return;
+    if (applyRate(this.video, rate, true)) this.rate = rate;
+    else this.globals.toast('Устройство не поддерживает эту скорость');
   }
   showOverlay() {
     if (!this.playing) return;
@@ -754,7 +827,7 @@ export class PlayerVM extends VM {
       this.root?.contains(document.activeElement) &&
       document.activeElement !== this.video
     )
-      this.video.focus();
+      this.video.focus({ preventScroll: true });
   }
   private folder(file: MediaFile) {
     const path = file.path.replace(/\\/g, '/');
@@ -805,7 +878,7 @@ export class PlayerVM extends VM {
   }
   closeEpisodes() {
     this.episodesOpen = false;
-    this.video?.focus();
+    this.video?.focus({ preventScroll: true });
     this.showOverlay();
   }
   openOptions() {
@@ -827,7 +900,7 @@ export class PlayerVM extends VM {
     if (!this.optionsOpen) return;
     this.globals.navigation?.close(false);
     this.optionsOpen = false;
-    this.video?.focus();
+    this.video?.focus({ preventScroll: true });
     this.showOverlay();
   }
   cycleFit() {
@@ -842,19 +915,23 @@ export class PlayerVM extends VM {
     const videoHeight = this.video.videoHeight;
     let x = 1;
     let y = 1;
-    if (width && height && videoWidth && videoHeight) {
-      // The native video plane keeps its aspect ratio even when object-fit is ignored.
-      const ratio = videoWidth / videoHeight / (width / height);
-      const fillX = Math.max(1, 1 / ratio);
-      const fillY = Math.max(1, ratio);
-      if (this.fitIndex === 1) x = y = Math.max(fillX, fillY);
-      if (this.fitIndex === 2) {
-        x = fillX;
-        y = fillY;
-      }
-    }
     if (this.fitIndex === 3) x = y = 1.33;
-    this.video.style.transform = `scale(${x}, ${y})`;
+    else if (this.fitIndex && width && height && videoWidth && videoHeight) {
+      // Fit the plane itself to the source aspect ratio. Scaling letterbox
+      // bars can magnify rounding errors and shift a portrait video sideways.
+      const ratio = videoWidth / videoHeight / (width / height);
+      x = Math.max(1, ratio);
+      y = Math.max(1, 1 / ratio);
+    }
+    // webOS may ignore object-fit. Center the hardware plane explicitly and
+    // compress the overhang only when stretching to the viewport.
+    const style = this.video.style;
+    style.width = x === 1 ? '' : `${x * 100}%`;
+    style.height = y === 1 ? '' : `${y * 100}%`;
+    style.left = x === 1 ? '' : `${50 - x * 50}%`;
+    style.top = y === 1 ? '' : `${50 - y * 50}%`;
+    style.transform =
+      this.fitIndex === 2 ? `scale(${1 / x}, ${1 / y})` : 'none';
   }
   private get subtitleTracks() {
     return Array.from(this.video?.textTracks || []).filter(
@@ -1254,9 +1331,10 @@ export class PlayerVM extends VM {
   toggle() {
     if (!this.playing) return;
     this.seekControl.pausedIntent(!this.video.paused);
-    if (this.video.paused)
+    if (this.video.paused) {
+      this.playing.pausedByTimer = false;
       this.video.play()?.catch((error) => this.globals.toast(error.message));
-    else this.video.pause();
+    } else this.video.pause();
     this.showOverlay();
   }
   seek(delta: number) {
@@ -1272,8 +1350,18 @@ export class PlayerVM extends VM {
   }
   onMedia(type: string) {
     const video = this.video;
-    if (type === 'loadedmetadata' || type === 'playing')
+    if (type === 'loadedmetadata' || type === 'playing') {
+      // Loading a new source (including a replacement audio element) resets the rate.
+      if (
+        this.playing &&
+        !window.TWNativePlayer &&
+        !applyRate(video, this.rate)
+      ) {
+        this.rate = 1;
+        this.globals.toast('Устройство не поддерживает сохранённую скорость');
+      }
       this.refreshNativeSubtitles();
+    }
     if (type === 'seeking') this.subtitleText = '';
     if (type === 'seeked') {
       this.subtitleCues = [];
@@ -1299,6 +1387,10 @@ export class PlayerVM extends VM {
       }
     }
     if (type === 'playing') {
+      if (this.playing?.pausedByTimer) {
+        video.pause();
+        return;
+      }
       this.updateOptions();
       this.paused = false;
       clearTimeout(this.deadline);
@@ -1311,22 +1403,25 @@ export class PlayerVM extends VM {
       this.showOverlay();
     }
     if (type === 'waiting' && this.playing && !this.playing.failed) {
-      if (!this.seekControl.isBusy())
+      if (!this.playing.pausedByTimer && !this.seekControl.isBusy())
         this.status = this.playing.download
           ? 'Читаем скачанное видео…'
-          : this.globals.source === 'filmix'
-            ? 'Буферизация · ждём данные Filmix…'
-            : 'Буферизация · ждём данные от участников раздачи…';
+          : this.playing.identity.online
+            ? 'Буферизация · ' + this.onlineName + '…'
+            : this.globals.source === 'filmix'
+              ? 'Буферизация · ждём данные Filmix…'
+              : 'Буферизация · ждём данные от участников раздачи…';
       this.showOverlay();
     }
     if (type === 'canplay') {
       if (this.playing && !this.seekControl.isBusy())
-        this.status = video.paused ? 'Пауза' : '';
+        this.status = video.paused ? this.pauseLabel : '';
       if (!this.overlayTimer) this.armOverlay();
     }
     if (type === 'pause') {
       this.paused = true;
-      if (this.playing && !this.seekControl.isBusy()) this.status = 'Пауза';
+      if (this.playing && !this.seekControl.isBusy())
+        this.status = this.pauseLabel;
       this.showOverlay();
     }
     if (type === 'ended') {
@@ -1344,9 +1439,13 @@ export class PlayerVM extends VM {
             : 'Ошибка потока (' +
               code +
               '). ' +
-              (this.globals.source === 'filmix'
-                ? 'Проверьте Filmix или выберите другое качество.'
-                : 'Проверьте TorrServer и доступность сидов.');
+              (this.playing.identity.online
+                ? 'Проверьте доступ к ' +
+                  this.onlineName +
+                  ' или выберите другое качество.'
+                : this.globals.source === 'filmix'
+                  ? 'Проверьте Filmix или выберите другое качество.'
+                  : 'Проверьте TorrServer и доступность сидов.');
       this.showOverlay();
     }
     if (type === 'timeupdate') {
@@ -1616,6 +1715,7 @@ declare global {
         token: string,
         episodes: string,
         trackScope: string,
+        sleepUntil: number,
       ): void;
     };
     TWAndroidPlayback?: (result: NativePlayback) => void;

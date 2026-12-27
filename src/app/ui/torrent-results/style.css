@@ -1,0 +1,82 @@
+.torrent-tools {
+  --control-height: 54px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-gap: 14px;
+  align-items: center;
+  margin: 24px 0 18px;
+}
+.torrent-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  min-height: var(--control-height);
+}
+.torrent-summary h2 {
+  margin: 0 10px 0 0;
+}
+.torrent-summary h2 span {
+  margin-left: 5px;
+  color: var(--color-accent-bright);
+  font-size: 0.8em;
+}
+.torrent-results .torrent-tools .input,
+.torrent-results .torrent-tools .btn {
+  height: var(--control-height);
+  min-height: 0;
+  width: auto;
+  font-size: 18px;
+  padding: 10px 14px;
+}
+.torrent-seeded {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.torrent-seeded[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-surface-active);
+  color: var(--color-accent-bright);
+}
+.torrent-check {
+  width: 1.05em;
+  height: 1.05em;
+  line-height: 0.92;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  margin-right: 0.55em;
+}
+@media (max-width: 1560px) {
+  .torrent-tools {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr);
+  }
+  .torrent-summary {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 1100px), (any-pointer: coarse) {
+  html:not([data-device="tv"]) .torrent-tools {
+    --control-height: 48px;
+    grid-gap: 12px;
+    margin: 20px 0 12px;
+  }
+  html:not([data-device="tv"]) .torrent-tools .input,
+  html:not([data-device="tv"]) .torrent-tools .btn {
+    font-size: 16px;
+    padding: 10px;
+  }
+}
+@media (max-width: 880px) {
+  .torrent-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .torrent-tools .sort {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 419px) {
+  .torrent-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

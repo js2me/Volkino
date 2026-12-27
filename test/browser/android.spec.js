@@ -28,7 +28,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 800, height: 1280
     await page.locator('#touch-episodes').tap();
     await expect(page.locator('.episode-card')).toHaveCount(4);
     await page.locator('.episode-card').nth(1).tap();
-    await expect(page.locator('#playing-title')).toHaveText('Серия 2.mp4');
+    await expect(page.locator('#playing-title')).toHaveText('2 серия');
     await page.locator('#touch-exit').tap();
     await expect(page.locator('#player')).toBeHidden();
     await page.getByRole('button', { name: 'История', exact: true }).tap();

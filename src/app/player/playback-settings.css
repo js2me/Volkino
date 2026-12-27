@@ -1,0 +1,57 @@
+.player-control-row,
+.player-time-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#player .player-control-row {
+  margin-top: 14px;
+}
+.player-control-row > * {
+  margin-top: 6px;
+}
+.player-time-summary {
+  font-variant-numeric: tabular-nums;
+}
+.player-time-summary > span {
+  margin-right: 12px;
+  white-space: nowrap;
+}
+#player-rate-status,
+#player-sleep-status {
+  padding: 4px 10px;
+  border-radius: 6px;
+  color: var(--color-accent-bright);
+  background: var(--color-surface-active);
+}
+#player-top.player-options-open {
+  background: linear-gradient(#000e, #000b 80%, transparent);
+}
+/* On small displays give the settings the space normally used by touch actions.
+   The timeline, speed and remaining time stay in view. */
+@media (max-width: 600px), (max-height: 540px) {
+  html:not([data-device="tv"]) #player-top.player-options-open {
+    max-height: calc(100% - 115px);
+    overflow: auto;
+  }
+  #player-top.player-options-open + #player-controls .touch-controls {
+    display: none;
+  }
+  #player-top.player-options-open + #player-controls {
+    padding-top: 0;
+  }
+  #player-top.player-options-open #player-options {
+    margin-bottom: 0;
+  }
+}
+@media (max-width: 380px) {
+  html:not([data-device="tv"]) #player-top.player-options-open {
+    max-height: calc(100% - 145px);
+  }
+  #player-rate,
+  #player-sleep,
+  #player-options-close {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+}

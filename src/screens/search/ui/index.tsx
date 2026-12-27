@@ -2,7 +2,79 @@ import { For, Show } from 'solid-js';
 import { useViewModel, withViewModel } from 'mobx-view-model-solid';
 import { SearchVM } from '../model';
 import { ScreenMessage } from '../../../app/ui/screen-message';
-import { TorrentRow } from '../../../app/ui/torrent-row';
+import { TorrentResults } from '../../../app/ui/torrent-results';
+import './style.css';
+
+function RecentQueries(props: { model: SearchVM }) {
+  const model = props.model;
+  return (
+    <section class="search-history" aria-label="История поиска">
+      <Show when={model.history.items.length}>
+        <h2>Недавние запросы</h2>
+        <div class="recent-queries">
+          <For each={model.history.items}>
+            {(item, index) => {
+              const source =
+                item.source === 'filmix'
+                  ? 'Filmix'
+                  : item.source === 'online'
+                    ? 'Онлайн'
+                    : 'Раздачи';
+              return (
+                <div class="recent-item">
+                  <button
+                    class="recent-query"
+                    onClick={() => model.repeat(item)}
+                  >
+                    <span>{item.query}</span>
+                    <span class="recent-source">{source}</span>
+                  </button>
+                  <button
+                    class="recent-remove"
+                    aria-label={
+                      'Удалить запрос «' + item.query + '» · ' + source
+                    }
+                    onClick={() => model.removeRecent(index())}
+                  >
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M5 5l14 14M5 19 19 5"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              );
+            }}
+          </For>
+        </div>
+      </Show>
+      <div class="recent-actions">
+        <button
+          class="btn recent-toggle"
+          aria-pressed={model.history.enabled}
+          onClick={() => model.toggleHistory()}
+        >
+          <span aria-hidden="true" />
+          Запоминать запросы
+        </button>
+        <Show when={model.history.items.length}>
+          <button class="btn" onClick={() => model.removeRecent()}>
+            Очистить запросы
+          </button>
+        </Show>
+      </div>
+    </section>
+  );
+}
 
 export const Search = withViewModel(SearchVM, () => {
   const model = useViewModel<SearchVM>();
@@ -59,6 +131,14 @@ export const Search = withViewModel(SearchVM, () => {
           <button class="btn" type="button" onClick={() => model.filmix()}>
             Filmix
           </button>
+          <button
+            id="open-online"
+            class="btn"
+            type="button"
+            onClick={() => model.online()}
+          >
+            Ещё источники
+          </button>
         </form>
         <Show when={model.suggestions.length}>
           <div
@@ -80,11 +160,14 @@ export const Search = withViewModel(SearchVM, () => {
           </div>
         </Show>
       </div>
+      <Show when={!model.searched || !model.query.trim()}>
+        <RecentQueries model={model} />
+      </Show>
       <div id="search-results" aria-busy={model.loading}>
         <Show when={!model.searched}>
           <ScreenMessage
             title="Поиск раздач"
-            text="Введите название или откройте пример для проверки TorrServer."
+            text="Введите название или откройте «Ещё источники» для просмотра без TorrServer."
           >
             <button class="btn" onClick={() => model.search('Big Buck Bunny')}>
               Попробовать Big Buck Bunny
@@ -100,34 +183,7 @@ export const Search = withViewModel(SearchVM, () => {
           </Show>
         </Show>
         <Show when={model.results.length}>
-          <div class="section-head">
-            <h2>{model.results.length} раздач</h2>
-            <select
-              id="torrent-sort"
-              class="input sort"
-              aria-label="Сортировка"
-              value={model.sort}
-              onChange={(event) => model.setSort(event.currentTarget.value)}
-            >
-              <option value="seeders">Сначала больше сидов</option>
-              <option value="size">Сначала меньше размер</option>
-            </select>
-          </div>
-          <For each={model.sorted}>
-            {(result, index) => (
-              <TorrentRow
-                number={index() + 1}
-                title={result.title}
-                meta={[
-                  { text: model.globals.bytes(result.size) },
-                  { text: '↑ ' + result.seeders + ' сидов', cls: 'seed' },
-                  { text: result.tracker },
-                  { text: result.quality },
-                ]}
-                onOpen={() => model.globals.openSearch(result)}
-              />
-            )}
-          </For>
+          <TorrentResults model={model} />
         </Show>
       </div>
     </div>

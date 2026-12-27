@@ -1,0 +1,111 @@
+.title-info {
+  position: relative;
+  z-index: 1;
+  margin-top: 10px;
+  overflow-wrap: break-word;
+}
+.title-info,
+.title-providers {
+  scroll-margin-top: 12px;
+}
+.title-info .btn {
+  min-height: 52px;
+  padding: 12px 18px;
+  font-size: 18px;
+}
+.title-info-toggle {
+  display: inline-flex;
+  align-items: center;
+}
+.title-info-toggle svg {
+  flex-shrink: 0;
+}
+.title-info-toggle svg:first-child {
+  margin-right: 10px;
+  color: var(--color-accent);
+}
+.title-info-toggle svg:last-child {
+  margin-left: 12px;
+}
+.title-info .btn[aria-pressed="true"] {
+  color: var(--color-accent-bright);
+  border-color: var(--color-accent);
+  background: var(--color-surface-active);
+}
+.title-ratings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-gap: 12px;
+  margin: 20px 0;
+}
+.title-score {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 18px;
+  background: var(--color-surface);
+  border-radius: 8px;
+  font-size: 18px;
+}
+.title-score strong {
+  display: block;
+  margin: 6px 0;
+  font-size: 30px;
+  color: var(--color-accent-bright);
+}
+.title-score strong span,
+.title-score small,
+.title-facts span {
+  color: var(--color-text-muted);
+  font-weight: normal;
+}
+.title-score strong span {
+  font-size: 0.7em;
+}
+.title-providers {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 20px 0 0 -14px;
+}
+.title-providers .btn {
+  margin: 0 0 14px 14px;
+}
+.title-facts {
+  max-width: 1150px;
+  font-size: 19px;
+}
+.title-facts h3 {
+  margin: 8px 0 12px;
+}
+.title-facts p {
+  margin: 4px 0;
+}
+.title-facts p span {
+  margin-right: 6px;
+}
+.title-facts .title-description {
+  margin-top: 12px;
+}
+.title-unavailable p {
+  margin: 16px 0 10px;
+}
+@media (max-width: 850px), (any-pointer: coarse) {
+  html:not([data-device="tv"]) .title-ratings {
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+    grid-gap: 10px;
+  }
+  html:not([data-device="tv"]) .title-score {
+    padding: 10px;
+    font-size: 15px;
+  }
+  html:not([data-device="tv"]) .title-score strong {
+    font-size: 25px;
+  }
+  html:not([data-device="tv"]) .title-info .btn {
+    padding: 10px 12px;
+    font-size: 16px;
+    min-height: 46px;
+  }
+  html:not([data-device="tv"]) .title-facts {
+    font-size: 16px;
+  }
+}

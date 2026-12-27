@@ -1,13 +1,15 @@
-import { For } from 'solid-js';
+import { For, Show } from 'solid-js';
 import { withViewModel } from 'mobx-view-model-solid';
 import { PlayerVM, type TrackOption } from './model';
+import { rateLabel, rateOptions, sleepOptions } from './playback-settings';
+import './playback-settings.css';
 
-function PlayerTrackSelect(props: {
+function PlayerSelect(props: {
   id: string;
   label: string;
   options: TrackOption[];
   selection: number;
-  disabled: boolean;
+  disabled?: boolean;
   choose(id: number): void;
 }) {
   return (
@@ -64,7 +66,13 @@ export const Player = withViewModel(PlayerVM, ({ model }) => (
     <div id="player-subtitle-text" aria-live="off">
       {model.subtitleText}
     </div>
-    <div id="player-top" class={model.overlay ? '' : 'hidden'}>
+    <div
+      id="player-top"
+      classList={{
+        hidden: !model.overlay,
+        'player-options-open': model.optionsOpen,
+      }}
+    >
       <div
         id="player-options"
         class={model.optionsOpen ? '' : 'hidden'}
@@ -72,7 +80,7 @@ export const Player = withViewModel(PlayerVM, ({ model }) => (
         aria-label="Настройки воспроизведения"
       >
         <div class="player-options-actions">
-          <PlayerTrackSelect
+          <PlayerSelect
             id="player-audio"
             label="Аудиодорожка"
             options={model.audioOptions}
@@ -80,7 +88,7 @@ export const Player = withViewModel(PlayerVM, ({ model }) => (
             disabled={model.audioDisabled}
             choose={model.chooseAudioTrack}
           />
-          <PlayerTrackSelect
+          <PlayerSelect
             id="player-subtitles"
             label="Субтитры"
             options={model.subtitleOptions}
@@ -99,6 +107,20 @@ export const Player = withViewModel(PlayerVM, ({ model }) => (
           <button id="player-fit" class="btn" onClick={model.cycleFit}>
             Изображение: {model.fitLabel}
           </button>
+          <PlayerSelect
+            id="player-rate"
+            label="Скорость"
+            options={rateOptions}
+            selection={model.rate}
+            choose={model.chooseRate}
+          />
+          <PlayerSelect
+            id="player-sleep"
+            label="Таймер сна"
+            options={sleepOptions}
+            selection={model.sleepTimer.minutes}
+            choose={model.sleepTimer.set}
+          />
           <button
             id="player-options-close"
             class="btn"
@@ -164,7 +186,7 @@ export const Player = withViewModel(PlayerVM, ({ model }) => (
           Серии
         </button>
         <button id="touch-audio" class="btn" onClick={model.openOptions}>
-          Звук и изображение
+          Настройки плеера
         </button>
       </div>
       <div
@@ -197,14 +219,24 @@ export const Player = withViewModel(PlayerVM, ({ model }) => (
         />
       </div>
       <div class="player-control-row">
-        <span id="player-time">
-          {model.globals.time(model.position)} /{' '}
-          {model.globals.time(model.duration)}
-        </span>
+        <div class="player-time-summary">
+          <span id="player-time">
+            {model.globals.time(model.position)} /{' '}
+            {model.globals.time(model.duration)}
+          </span>
+          <Show when={model.rate !== 1}>
+            <span id="player-rate-status">{rateLabel(model.rate)}</span>
+          </Show>
+          <Show when={model.sleepTimer.remaining > 0}>
+            <span id="player-sleep-status">
+              Пауза через {model.globals.time(model.sleepTimer.remaining)}
+            </span>
+          </Show>
+        </div>
         <span>
           Нажмите или перетащите ползунок — перемотка · OK — пауза · ← → —{' '}
           <span id="player-seek-step">{model.step} сек</span> · ↓ — серии · ↑ —
-          звук и изображение · Жёлтая — аудио · BACK — выйти
+          настройки плеера · Жёлтая — аудио · BACK — выйти
         </span>
       </div>
       <div id="player-episodes" class={model.episodesOpen ? '' : 'hidden'}>
@@ -227,9 +259,7 @@ export const Player = withViewModel(PlayerVM, ({ model }) => (
                   model.showOverlay();
                 }}
               >
-                <span class="episode-name">
-                  {file.path.replace(/\\/g, '/').split('/').pop()}
-                </span>
+                <span class="episode-name">{model.episodeTitle(file)}</span>
                 <span class="episode-watch-status">
                   {model.globals.fileWatchLabel(
                     file,

@@ -4,6 +4,7 @@ import { useViewModel, withViewModel } from 'mobx-view-model-solid';
 import { LatestVM } from '../model';
 import { Portal } from 'solid-js/web';
 import { InfiniteScroll } from '../../../app/ui/infinite-scroll';
+import { WatchlistButton } from '../../../app/ui/watchlist-button';
 import type { LatestItem } from '../../../globals/latest';
 
 function updated(item: LatestItem) {
@@ -57,47 +58,56 @@ export const Latest = withViewModel(LatestVM, () => {
                 <div class="latest-list" aria-label="Последние добавления">
                   <For each={data().items}>
                     {(item, index) => (
-                      <button
-                        class="torrent latest-row"
-                        data-latest-id={item.id}
-                        data-media-type={item.type}
-                        classList={{
-                          'latest-selected': model.selected?.id === item.id,
-                        }}
-                        onFocus={() => {
-                          model.select(item);
-                          if (
-                            index() >= data().items.length - 3 &&
-                            !model.moreError
-                          )
-                            model.loadMore();
-                        }}
-                        onClick={(event) =>
-                          model.open(
-                            item,
-                            event.currentTarget.parentElement!.scrollTop,
-                          )
-                        }
-                      >
-                        <span class="torrent-number">{index() + 1}</span>
-                        <span class="torrent-body">
-                          <span class="torrent-title">{item.title}</span>
-                          <span class="torrent-meta">
-                            <span>
-                              {item.type === 'tv' ? 'Сериал' : 'Фильм'}
-                            </span>
-                            <span>{item.year}</span>
-                            <Show when={item.episode}>
+                      <div class="latest-entry">
+                        <button
+                          class="torrent latest-row"
+                          data-latest-id={item.id}
+                          data-media-type={item.type}
+                          classList={{
+                            'latest-selected': model.selected?.id === item.id,
+                          }}
+                          onFocus={() => {
+                            model.select(item);
+                            if (
+                              index() >= data().items.length - 3 &&
+                              !model.moreError
+                            )
+                              model.loadMore();
+                          }}
+                          onClick={(event) =>
+                            model.open(
+                              item,
+                              event.currentTarget.closest('.latest-list')!
+                                .scrollTop,
+                            )
+                          }
+                        >
+                          <span class="torrent-number">{index() + 1}</span>
+                          <span class="torrent-body">
+                            <span class="torrent-title">{item.title}</span>
+                            <span class="torrent-meta">
                               <span>
-                                Сезон {item.season}, серия {item.episode}
+                                {item.type === 'tv' ? 'Сериал' : 'Фильм'}
                               </span>
-                            </Show>
-                            <Show when={item.updatedAt}>
-                              <span class="latest-date">{updated(item)}</span>
-                            </Show>
+                              <span>{item.year}</span>
+                              <Show when={item.episode}>
+                                <span>
+                                  Сезон {item.season}, серия {item.episode}
+                                </span>
+                              </Show>
+                              <Show when={item.updatedAt}>
+                                <span class="latest-date">{updated(item)}</span>
+                              </Show>
+                            </span>
                           </span>
-                        </span>
-                      </button>
+                        </button>
+                        <WatchlistButton
+                          compactTitle={item.title}
+                          saved={model.globals.watchlist.ids.has(item.id)}
+                          onFocus={() => model.select(item)}
+                          toggle={() => model.toggleWatchlist(item)}
+                        />
+                      </div>
                     )}
                   </For>
                   <InfiniteScroll

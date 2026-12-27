@@ -1,5 +1,7 @@
 import { createSignal, For, Index, Show } from 'solid-js';
-import { ratingStyle } from '../../../shared/lib/rating-color';
+import { Portal } from 'solid-js/web';
+import { PosterCard } from '../../../app/ui/poster-card';
+import { ShuffleButton } from '../../../app/ui/shuffle-button';
 import { useViewModel, withViewModel } from 'mobx-view-model-solid';
 import { CatalogVM } from '../model';
 import { InfiniteScroll } from '../../../app/ui/infinite-scroll';
@@ -115,6 +117,11 @@ export const Catalog = withViewModel(CatalogVM, () => {
         </Show>
         <Show when={model.catalog.ready}>
           <>
+            <Show when={model.catalog.items.length}>
+              <Portal mount={document.getElementById('screen-header-tools')!}>
+                <ShuffleButton onPick={() => model.catalog.pickTitle()} />
+              </Portal>
+            </Show>
             <div class="catalog-summary">{model.catalog.summary}</div>
             <Show when={!model.catalog.items.length}>
               <p class="muted">
@@ -125,9 +132,9 @@ export const Catalog = withViewModel(CatalogVM, () => {
             <div class="catalog-grid">
               <For each={model.catalog.items}>
                 {(item, index) => (
-                  <button
-                    class="poster-card"
-                    data-media-type={item.type}
+                  <PosterCard
+                    item={item}
+                    saved={model.catalog.isSaved(item.id)}
                     onFocus={() => {
                       if (
                         index() >= model.catalog.items.length - 3 &&
@@ -135,41 +142,8 @@ export const Catalog = withViewModel(CatalogVM, () => {
                       )
                         model.catalog.loadMore();
                     }}
-                    data-catalog-id={item.id}
-                    aria-label={
-                      item.title + (item.year ? ' · ' + item.year : '')
-                    }
-                    onClick={() => model.catalog.open(item, main().scrollTop)}
-                  >
-                    <div class="poster-art">
-                      <span class="poster-fallback">
-                        {item.title.slice(0, 1)}
-                      </span>
-                      <Show when={item.poster}>
-                        <img
-                          alt=""
-                          src={item.poster}
-                          loading="lazy"
-                          onError={(event) => {
-                            event.currentTarget.style.display = 'none';
-                          }}
-                        />
-                      </Show>
-                      <Show when={item.rating}>
-                        <span
-                          class="poster-rating"
-                          style={ratingStyle(item.rating)}
-                        >
-                          {item.rating}
-                        </span>
-                      </Show>
-                    </div>
-                    <span class="poster-name">{item.title}</span>
-                    <span class="poster-meta">
-                      {item.year || ''}
-                      {item.type === 'tv' ? ' · Сериал' : ' · Фильм'}
-                    </span>
-                  </button>
+                    onOpen={() => model.catalog.open(item, main().scrollTop)}
+                  />
                 )}
               </For>
             </div>

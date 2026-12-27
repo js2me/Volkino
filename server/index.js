@@ -32,6 +32,23 @@ function tsAuth() { return config.torrserverMode === 'local' ? null : {username:
 var token = crypto.randomBytes(24).toString('hex');
 var catalog=catalogModule.create({cacheFile:path.join(path.dirname(CONFIG),'catalog-cache.json'),fetchPage:function(endpoint){return request(catalogModule.origin,endpoint,null,null,14000).then(JSON.parse);}});
 var filmix=filmixModule.create({getConfig:function(){return config;},saveConfig:saveConfig});
+var titleInfo = require('./title-info').create({filmix:filmix});
+var onlinePublic = require('./online-public').create();
+var libraries = require('./media-library').create({
+  getAccounts:function () { return config.mediaAccounts || {}; },
+  saveAccounts:function (accounts) { saveConfig({},accounts); }
+});
+function onlineProvider(source) {
+  if (source === 'archive' || source === 'anilibria' || source === 'culture') return onlinePublic;
+  if (source === 'jellyfin' || source === 'emby') return libraries;
+  throw new Error('Неизвестный источник видео');
+}
+function onlineSearch(q) {
+  var client = onlineProvider(q.provider), query = q.q === undefined ? '' : q.q;
+  if (typeof query !== 'string' || query.length > 160 || /[\x00-\x1f]|magnet:|:\/\//i.test(query))
+    throw new Error('Введите название длиной до 160 символов.');
+  return client.search(q.provider,query.trim());
+}
 var providers=providerModule.create({fetchJSON:catalogHttp.json});
 var catalogBrowse=require('./catalog-browse').create({vilkadb:catalog,filmix:filmix,fetchJSON:catalogHttp.json,identity:function(provider){return provider==='filmix'?(config.filmixApiUrl||'')+'|'+(config.filmixToken||''):'';}});
 if(!catalogBrowse.sources().some(function(source){return source.id===config.catalogBrowseProvider;}))config.catalogBrowseProvider='filmix';
@@ -61,6 +78,7 @@ function saveDownload(b) {
     var file = core.files(torrent).find(function (file) { return file.id === spec.fileId; });
     if (!file) throw new Error('Видео не найдено');
     identity = {hash:spec.hash, fileId:file.id, fileName:file.path, title:file.path.split('/').pop(), torrentTitle:torrent.title || torrent.name || '', link:'magnet:?xt=urn:btih:' + spec.hash};
+    if (core.validEpisodeLabel(b.episodeLabel)) identity.episodeLabel = b.episodeLabel;
     return downloads.add(spec, identity);
   });
 }
@@ -98,7 +116,16 @@ var subtitleText = require('./matroska-subtitles').create();
 var webosSubtitles = require('./webos-subtitles').create({textTracks:function(key){return subtitleText.tracks(key);}});
 var webosAudio = require('./webos-audio').create({directory:path.dirname(CONFIG)});
 webosAudio.ready.catch(function(e){console.error('Cannot restore LG audio:',e.message);});
-function publicConfig() { var out = Object.assign({}, config); delete out.torrserverPassword; delete out.jacredApiKey; delete out.filmixToken; delete out.filmixDeviceId; delete out.filmixWebHash; delete out.filmixWebAccessToken; delete out.filmixWebRefreshToken; out.webosAudio=webosAudio.supported; out.webosSubtitles=webosSubtitles.supported; out.hasFilmixToken=config.filmixTransport==='web'?!!config.filmixWebAccessToken:!!config.filmixToken; out.hasPassword = !!config.torrserverPassword; out.hasApiKey = !!config.jacredApiKey; return out; }
+function publicConfig() {
+  var out = Object.assign({}, config);
+  ['torrserverPassword','jacredApiKey','filmixToken','filmixDeviceId','filmixWebHash',
+    'filmixWebAccessToken','filmixWebRefreshToken','mediaAccounts'].forEach(function (key) { delete out[key]; });
+  out.libraries = libraries.status();
+  out.webosAudio=webosAudio.supported; out.webosSubtitles=webosSubtitles.supported;
+  out.hasFilmixToken=config.filmixTransport==='web'?!!config.filmixWebAccessToken:!!config.filmixToken;
+  out.hasPassword = !!config.torrserverPassword; out.hasApiKey = !!config.jacredApiKey;
+  return out;
+}
 function validSeekStep(value) { return typeof value === 'number' && isFinite(value) && Math.floor(value) === value && value >= 1 && value <= 3600; }
 function validLocalSetting(key, value) { var range = localSettingRanges[key]; return typeof value === 'number' && isFinite(value) && Math.floor(value) === value && value >= range[1] && value <= range[2]; }
 function validateConfig(data) {
@@ -127,8 +154,10 @@ function validateConfig(data) {
   if ((data.catalogProvider!==undefined&&typeof data.catalogProvider!=='string')||['vilkadb','cub','filmix','cinemeta','yts'].indexOf(next.catalogProvider)<0) throw new Error('Неизвестный источник подборок');
   return next;
 }
-function saveConfig(data) {
+function saveConfig(data,accounts) {
   var next = validateConfig(data);
+  // Only the helper's login and logout handlers may replace private sessions.
+  if (accounts) next.mediaAccounts = accounts;
   var clearFilmix = next.filmixApiUrl!==config.filmixApiUrl || next.filmixToken!==config.filmixToken || next.filmixTransport!==config.filmixTransport || next.filmixWebAccessToken!==config.filmixWebAccessToken;
   // Credentials stay in the helper config, outside the app's browser storage.
   fs.writeFileSync(CONFIG + '.tmp', JSON.stringify(next, null, 2), { mode: 384 }); fs.renameSync(CONFIG + '.tmp', CONFIG); config = next;
@@ -245,6 +274,22 @@ var server = http.createServer(function (req, res) {
     if (route === '/api/filmix/auth/disconnect' && req.method === 'POST') return filmix.disconnect();
     if (route.indexOf('/filmix-stream/')===0 && ['GET','HEAD'].indexOf(req.method)>=0) { filmix.stream(req,res,route.slice('/filmix-stream/'.length)); return null; }
     if (route === '/api/health' && req.method === 'GET') return ts('/echo', null, 6000).then(function (v) { return { ok: true, version: v.trim(), url: tsBase() }; });
+    if (route === '/api/libraries/connect' && req.method === 'POST') return body(req).then(libraries.connect);
+    if (route === '/api/libraries/disconnect' && req.method === 'POST') return body(req).then(libraries.disconnect);
+    if (route === '/api/online/search' && req.method === 'GET') return onlineSearch(q);
+    if (route === '/api/online/post' && req.method === 'GET') return onlineProvider(q.provider).post(q.provider,q.id);
+    if (route === '/api/online/play' && req.method === 'POST') return body(req).then(function (b) {
+      if (typeof b.id !== 'string' || !Number.isSafeInteger(b.fileId) || b.fileId < 1)
+        throw new Error('Некорректное видео');
+      return onlineProvider(b.provider).grant(b.provider,b.id,b.fileId,b.quality == null ? 0 : b.quality);
+    });
+    if ((req.method === 'GET' || req.method === 'HEAD') && route.indexOf('/online-stream/')===0) {
+      if (route.indexOf('/online-stream/public/')===0) onlinePublic.stream(req,res,route.slice('/online-stream/public/'.length));
+      else if (route.indexOf('/online-stream/library/')===0) libraries.stream(req,res,route.slice('/online-stream/library/'.length));
+      else { res.writeHead(404); res.end(); }
+      return null;
+    }
+    if (route === '/api/title-info' && req.method === 'GET') return titleInfo.lookup(q);
     if (route === '/api/catalog/sources' && req.method === 'GET') return {sources:catalogBrowse.sources()};
     if (route === '/api/catalog/browse' && req.method === 'GET') return catalogBrowse.browse(q.provider||config.catalogBrowseProvider,q);
     if (route === '/api/catalog/home' && req.method === 'GET') {var provider=config.catalogProvider;return provider==='vilkadb'?catalog.home():catalog.externalHome(provider,function(){return provider==='filmix'?catalogFilmix.home(filmix):providers.home(provider);});}
@@ -263,7 +308,8 @@ var server = http.createServer(function (req, res) {
     var assets = { '/': 'index.html', '/index.html': 'index.html', '/catalog.js': 'catalog.js', '/catalog.css': 'catalog.css', '/icon.png': 'icon.png', '/wolf.png': 'wolf.png' };
     var file = assets[route]; if (!file) { json(res, 404, { error: 'Не найдено' }); return null; }
     var mime = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png' };
-    res.writeHead(200, { 'Content-Type': mime[path.extname(file)], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self'; frame-ancestors 'none'" });
+    // Vite embeds the bundled WOFF2 fonts as data URLs inside catalog.css.
+    res.writeHead(200, { 'Content-Type': mime[path.extname(file)], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; media-src 'self'; frame-ancestors 'none'" });
     if (req.method === 'HEAD') res.end(); else fs.createReadStream(path.join(APP, file)).pipe(res);
     return null;
   }).then(function (data) { if (data != null && !res.headersSent) json(res, 200, data); }).catch(function (e) { if (!res.headersSent) json(res, 400, { error: e.message }); });
@@ -271,5 +317,5 @@ var server = http.createServer(function (req, res) {
 if (config.torrserverMode === 'local') localTS.run(false);
 process.once('exit', function () { localTS.kill(); });
 ['SIGTERM', 'SIGINT'].forEach(function (signal) { process.once(signal, function () { localTS.kill(); server.close(); webosAudio.close().catch(function(e){console.error(e.message);}).then(function(){process.exit(0);}); }); });
-server.listen(PORT, HOST, function () { console.log('VolKino: http://' + HOST + ':' + PORT); });
+server.listen(PORT, HOST, function () { console.log('VolKino: http://' + HOST + ':' + server.address().port); });
 module.exports = server;

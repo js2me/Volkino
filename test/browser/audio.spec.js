@@ -125,7 +125,7 @@ test('preference saves via remote, survives reload and audio contexts close on e
   await play(page);
   await expect(page.locator('#audio-mode-status')).toHaveText('Автофикс звука: Ночной');
   await page.keyboard.press('ArrowDown'); await page.locator('.episode-card').nth(1).click();
-  await expect(page.locator('#playing-title')).toHaveText('Серия 2.mp4');
+  await expect(page.locator('#playing-title')).toHaveText('2 серия');
   await expect.poll(() => page.evaluate(() => window.audioContexts.map(context => context.state))).toEqual(['closed', 'running']);
   await page.keyboard.press('Escape');
   await expect.poll(() => page.evaluate(() => window.audioContexts.map(context => context.state))).toEqual(['closed', 'closed']);

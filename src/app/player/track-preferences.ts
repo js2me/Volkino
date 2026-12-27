@@ -1,4 +1,5 @@
 import type { SavedHistory } from '../services/types';
+import { onlineKey } from '../services/online';
 
 interface Track {
   label?: string;
@@ -17,6 +18,8 @@ export interface TrackPreferences {
 }
 
 export function trackScope(identity: Partial<SavedHistory>) {
+  if (identity.source === 'online' && identity.online)
+    return onlineKey(identity.online);
   if (identity.source === 'filmix')
     return identity.filmixId
       ? 'filmix:' + JSON.stringify([identity.filmixId, identity.voice || ''])

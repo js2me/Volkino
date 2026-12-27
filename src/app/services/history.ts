@@ -1,13 +1,16 @@
 import type { SavedHistory } from './types';
+import { onlineKey, validRef, type OnlineRef } from './online';
 export const limit = 100;
-var LIMIT = 100,
-  KEY = 'tw-history';
+const KEY = 'tw-history';
 export function key(item: {
   source?: string;
+  online?: OnlineRef;
   filmixId?: number;
   hash?: string;
   fileId: number;
 }) {
+  if (item.source === 'online' && item.online)
+    return onlineKey(item.online) + ':' + item.fileId;
   return (
     (item.source === 'filmix'
       ? 'filmix:' + Number(item.filmixId)
@@ -22,7 +25,15 @@ export function normalize(items: unknown): SavedHistory[] {
   return items
     .filter(function (h) {
       if (!h || !(Number(h.fileId) >= 1) || !h.link || !h.title) return false;
-      if (h.source === 'filmix') {
+      if (h.source === 'online') {
+        if (
+          !validRef(h.online) ||
+          h.link !== onlineKey(h.online) ||
+          !Number.isSafeInteger(h.fileId) ||
+          h.downloadId
+        )
+          return false;
+      } else if (h.source === 'filmix') {
         if (!/^\d+$/.test(String(h.filmixId)) || Number(h.filmixId) < 1)
           return false;
       } else if (!/^[a-f0-9]{40}$/i.test(h.hash || '')) return false;
@@ -31,7 +42,7 @@ export function normalize(items: unknown): SavedHistory[] {
       seen[id] = true;
       return true;
     })
-    .slice(0, LIMIT);
+    .slice(0, limit);
 }
 export function upsert(items: SavedHistory[], item: SavedHistory) {
   var id = key(item),
@@ -43,7 +54,10 @@ export function upsert(items: SavedHistory[], item: SavedHistory) {
     }
     return true;
   });
-  rest.unshift(Object.assign({}, previous || {}, item));
+  const updated = Object.assign({}, previous || {}, item);
+  // Preserve the watched state when a legacy 95% entry is replayed from zero.
+  if (progress(updated) === 100) updated.completed = true;
+  rest.unshift(updated);
   return normalize(rest);
 }
 export function load(storage: Storage) {
@@ -77,3 +91,12 @@ export function progress(item?: {
   var percent = Math.max(0, Math.min(100, (100 * position) / duration));
   return percent >= 95 ? 100 : percent;
 }
+
+export function watchState(item: SavedHistory) {
+  if (progress(item) === 100) return 'finished';
+  return Number.isFinite(Number(item.position)) && item.position > 0
+    ? 'watching'
+    : 'opened';
+}
+
+export type HistoryFilter = 'all' | ReturnType<typeof watchState>;

@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { browse, files, filmixDetails, filmixPost, genres, items, latest, poster, search, torrent } from './fixtures.mjs';
 import catalogBrowse from '../server/catalog-browse.js';
+import core from '../server/core.js';
 
 const video = fileURLToPath(new URL('./assets/demo.mp4', import.meta.url));
 
@@ -44,6 +45,7 @@ async function streamVideo(req, res) {
 /** In-memory dev API. No production helper, network calls or configuration files. */
 export function createMockMiddleware() {
   let config = {
+    libraries: {},
     seekStep: 30, audioFix: 'off', torrserverMode: 'external', torrserverUrl: 'http://mock-torrserver:8090', torrserverUsername: '',
     searchProvider: 'vilkadb', catalogProvider: 'vilkadb', catalogBrowseProvider: 'vilkadb', jacredUrl: '', hasPassword: false, hasApiKey: false, hasFilmixToken: false,
     filmixApiUrl: 'http://mock-filmix/api/v2', filmixSiteUrl: 'http://mock-filmix',
@@ -68,7 +70,7 @@ export function createMockMiddleware() {
       await new Promise(resolve => setTimeout(resolve, scenario === 'slow' ? 1800 : 120));
       const body = req.method === 'POST' ? await readBody(req) : {};
       const empty = scenario === 'empty';
-      if (scenario === 'error' && (/\/catalog\/|\/search$|\/filmix\/post$/.test(route) || route === '/api/latest')) {
+      if (scenario === 'error' && (/\/catalog\/|\/search$|\/filmix\/post$/.test(route) || route === '/api/latest' || route === '/api/title-info')) {
         return json(res, { error: 'Демонстрационная ошибка сервиса. Измените ?mock=error на ?mock=normal.' }, 503);
       }
       switch (route) {
@@ -80,7 +82,7 @@ export function createMockMiddleware() {
           if (body.audioFix !== undefined && !['off', 'moderate', 'night'].includes(body.audioFix)) return json(res, { error: 'Неизвестный режим автофикса звука' }, 400);
           if (body.catalogProvider !== undefined && !['vilkadb', 'cub', 'filmix', 'cinemeta', 'yts'].includes(body.catalogProvider)) return json(res, { error: 'Неизвестный источник подборок' }, 400);
           if (req.method === 'POST') {
-            const { filmixToken, torrserverPassword, jacredApiKey, ...settings } = body;
+            const { filmixToken, torrserverPassword, jacredApiKey, libraries, ...settings } = body;
             config = { ...config, ...settings, ...(filmixToken ? { hasFilmixToken: true } : {}), ...(torrserverPassword ? { hasPassword: true } : {}), ...(jacredApiKey ? { hasApiKey: true } : {}) };
           }
           return json(res, config);
@@ -98,6 +100,50 @@ export function createMockMiddleware() {
             ...(config.catalogProvider === 'yts' ? [] : [{ id: 'series', title: 'Сериалы', items: items.filter(item => item.type === 'tv').slice(0, 12) }]),
           ], updatedAt: Date.now(), source: { vilkadb: 'VilkaDB', cub: 'CUB', filmix: 'Filmix', cinemeta: 'Cinemeta', yts: 'YTS' }[config.catalogProvider],
         });
+        case '/api/libraries/connect': {
+          if (!['emby','jellyfin'].includes(body.provider) || !body.username || body.password === 'incorrect')
+            return json(res,{error:'Проверьте логин и пароль.'},400);
+          config.libraries[body.provider] = {address:body.address, username:body.username};
+          return json(res,{libraries:config.libraries});
+        }
+        case '/api/libraries/disconnect':
+          delete config.libraries[body.provider];
+          return json(res,{libraries:config.libraries});
+        case '/api/online/search': {
+          const provider = url.searchParams.get('provider');
+          const query = (url.searchParams.get('q') || '').toLowerCase();
+          const type = provider === 'archive' || provider === 'culture' ? 'movie' : 'tv';
+          const results = items.filter(item => item.type === type && item.title.toLowerCase().includes(query))
+            .slice(0,8).map(item => ({id:String(item.filmixId), title:item.title, type, year:item.year,
+              description:'Демонстрационное видео для проверки выбранного источника.'}));
+          return json(res,{results:empty ? [] : results});
+        }
+        case '/api/online/post': {
+          const provider = url.searchParams.get('provider');
+          const library = ['emby','jellyfin'].includes(provider);
+          const post = filmixPost(url.searchParams.get('id'));
+          const info = provider === 'anilibria' ? {
+            description:'Знакомство героев в первом сезоне.',facts:[{label:'Возраст',value:'16+'}],
+            ratings:[{name:'AniLibria',value:8.32,scale:10,votes:344},{name:'MyAnimeList',value:6.46,scale:10,votes:6557},
+              {name:'Shikimori',value:7.38,scale:10,votes:536}],
+          } : undefined;
+          return json(res,{title:post.title,year:'2026',isSeries:post.isSeries,
+            info,
+            files:post.files.filter(file => file.voice === post.voices[0] && (library || file.season <= 1))
+              .map(file => ({id:file.id + (library ? 9000000000 : 0),path:file.path,length:0,
+                season: library ? file.season : undefined,qualities:library ? undefined : file.qualities}))});
+        }
+        case '/api/online/play': return json(res,{url:'/mock/video.mp4'});
+        case '/api/title-info': {
+          const title = url.searchParams.get('title') || 'Демонстрационный фильм';
+          const year = url.searchParams.get('year') || '2026';
+          return json(res, { sources: empty ? [] : [
+            {source: 'Cinemeta', title, year, ratings: [{name: 'IMDb', value: 8, scale: 10}],
+              facts: [{label: 'Жанры', value: 'Фантастика, драма'}], description: 'История о двух друзьях в экспедиции на другой планете.'},
+            {source: 'Filmix', title, year, ratings: [{name: 'Кинопоиск', value: 7.8, scale: 10}],
+              facts: [{label: 'Режиссёр', value: 'Андрей Соколов'}], description: ''},
+          ], unavailable: [] });
+        }
         case '/api/catalog/sources': return json(res, {sources: catalogBrowse.definitions()});
         case '/api/catalog/browse': {
           const provider = url.searchParams.get('provider') || config.catalogBrowseProvider;
@@ -131,6 +177,7 @@ export function createMockMiddleware() {
           if (!file) return json(res, { error: 'Видео не найдено' }, 400);
           const identity = { hash: currentTorrent.hash, fileId: file.id, fileName: file.path, title: file.path.split('/').pop(), torrentTitle: currentTorrent.title, link: 'magnet:?xt=urn:btih:' + currentTorrent.hash,
             ...(body.source === 'filmix' ? { source: 'filmix', hash: '', filmixId: body.id, link: 'filmix:' + body.id, voice: file.voice, season: file.season, quality: body.quality } : {}) };
+          if (!identity.source && core.validEpisodeLabel(body.episodeLabel)) identity.episodeLabel = body.episodeLabel;
           let item = downloads.find(item => item.identity.link === identity.link && item.identity.fileId === identity.fileId);
           if (!item) {
             const { size } = await stat(video);

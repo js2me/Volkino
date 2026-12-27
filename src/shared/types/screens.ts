@@ -1,4 +1,5 @@
 import type { CatalogItem } from '../../globals/catalog';
+import type { OnlineRef } from '../../app/services/online';
 
 export interface ScreenAPI {
   <T>(
@@ -14,12 +15,14 @@ export interface HistoryItem {
   fileId: number;
   title: string;
   fileName: string;
+  episodeLabel?: string;
   torrentTitle: string;
   link: string;
   position: number;
   duration: number;
   updated: number;
-  source?: 'filmix';
+  source?: 'filmix' | 'online';
+  online?: OnlineRef;
   filmixId?: number;
   season?: number;
   voice?: string;
@@ -58,5 +61,12 @@ export interface AppSession {
   query: string;
   results: SearchResult[];
   sort: string;
-  searchStatus: { text: string; error?: boolean } | null;
+  searchStatus: {
+    text: string;
+    error?: boolean;
+    pending?: boolean;
+    quality?: string;
+    seeded?: boolean;
+    selection?: { index: number; scroll: number };
+  } | null;
 }

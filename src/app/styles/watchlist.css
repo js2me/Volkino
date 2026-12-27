@@ -1,0 +1,151 @@
+.poster-bookmark {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  padding: 6px;
+  background: var(--color-sidebar);
+  color: var(--color-accent);
+  border-radius: 6px;
+}
+
+.watchlist-button,
+#pick-title {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.watchlist-button svg,
+#pick-title svg {
+  flex-shrink: 0;
+  margin-right: 9px;
+}
+.watchlist-button[aria-pressed="true"],
+.watchlist-filters .btn[aria-pressed="true"] {
+  background: var(--color-surface-active);
+  color: var(--color-accent-bright);
+  border-color: var(--color-accent);
+}
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -14px;
+}
+.detail-actions .btn {
+  margin: 0 0 14px 14px;
+}
+@media (min-width: 1101px) and (max-width: 1350px) {
+  .detail-actions .btn {
+    font-size: 18px;
+    padding: 14px 16px;
+  }
+}
+
+.latest-entry {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.latest-entry .latest-row {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.watchlist-button.compact {
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  margin: 0 4px 0 8px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-muted);
+}
+.watchlist-button.compact[aria-pressed="true"] {
+  color: var(--color-accent);
+}
+.watchlist-button.compact svg {
+  margin: 0;
+}
+.watchlist-button.compact:focus {
+  border-color: var(--color-accent);
+  background: var(--color-surface-active);
+  color: var(--color-accent);
+}
+
+.watchlist-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.watchlist-tools .sort {
+  margin: 0 0 16px;
+  max-width: 100%;
+  min-height: 48px;
+  height: 50px;
+  padding: 10px 12px;
+}
+.watchlist-filters {
+  display: flex;
+  flex-wrap: wrap;
+  margin-right: 16px;
+}
+.watchlist-filters .btn {
+  margin: 0 12px 16px 0;
+  padding: 12px 18px;
+  min-height: 48px;
+  font-size: 18px;
+}
+.watchlist-filters span {
+  margin-left: 8px;
+  color: var(--color-text-muted);
+  font-size: 0.9em;
+}
+
+/* A portal groups header actions inside a wrapper. Chromium 68 has no flex gap. */
+#pick-title + .home-intro {
+  margin-left: 14px;
+}
+@media (max-width: 850px) {
+  html:not([data-device="tv"]) .screen-header-tools > div {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  html:not([data-device="tv"]) .watchlist-filters {
+    margin-right: 0;
+  }
+  html:not([data-device="tv"]) .watchlist-filters .btn {
+    margin-right: 8px;
+    padding: 10px;
+  }
+  html:not([data-device="tv"]) .watchlist-filters .btn:last-child {
+    margin-right: 0;
+  }
+}
+@media (max-width: 600px) {
+  html:not([data-device="tv"]) .home-search-label {
+    display: none;
+  }
+  html:not([data-device="tv"]) .screen-header-tools #pick-title,
+  html:not([data-device="tv"]) .screen-header-tools .home-intro {
+    padding: 10px;
+    font-size: 14px;
+  }
+  html:not([data-device="tv"]) .watchlist-filters .btn {
+    font-size: 14px;
+    padding: 8px;
+  }
+  html:not([data-device="tv"]) .watchlist-filters span {
+    margin-left: 4px;
+  }
+  html:not([data-device="tv"]) .watchlist-tools .sort {
+    width: 100%;
+  }
+}
+@media (max-width: 360px) {
+  html:not([data-device="tv"]) .home-intro svg {
+    display: none;
+  }
+}

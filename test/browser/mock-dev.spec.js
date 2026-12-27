@@ -31,7 +31,7 @@ test('local dev runs offline: home, catalog, torrents, video, episodes and histo
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.episode-card')).toHaveCount(4);
   await page.locator('.episode-card').nth(1).click();
-  await expect(page.locator('#playing-title')).toHaveText('Серия 2.mp4');
+  await expect(page.locator('#playing-title')).toHaveText('2 серия');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'История', exact: true }).click();
   await expect(page.locator('#content .torrent')).toHaveCount(2);

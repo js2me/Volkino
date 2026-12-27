@@ -3,6 +3,7 @@ import { withViewModel } from 'mobx-view-model-solid';
 import { SettingsVM } from '../model';
 import { Field } from '../../../app/ui/field';
 import { AudioSettings } from '../../../app/ui/audio-settings/ui';
+import { LibrarySettings } from '../../../app/ui/library-settings';
 
 export const Settings = withViewModel(SettingsVM, ({ model }) => {
   const input = (
@@ -343,6 +344,7 @@ export const Settings = withViewModel(SettingsVM, ({ model }) => {
         </div>
       </section>
 
+      <LibrarySettings globals={model.globals} />
       <h2>Обновление приложения</h2>
       <p id="app-update-status" class="muted" role="status" aria-live="polite">
         {model.updateMessage}

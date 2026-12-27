@@ -31,6 +31,7 @@ export class CatalogVM extends VM {
 
   private restoreFocus(target: 'filters' | 'results' | 'restore') {
     this.afterRender((root) => {
+      if (this.data && this.globals.restoreShuffleFocus()) return;
       const cards = Array.from(
         root.querySelectorAll<HTMLButtonElement>('[data-catalog-id]'),
       );
@@ -121,6 +122,9 @@ export class CatalogVM extends VM {
       retry: () => (this.sources.length ? this.load() : this.start()),
       loadMore: () => this.loadMore(),
       open: (item, scroll) => this.open(item, scroll),
+      isSaved: (id) => this.globals.watchlist.ids.has(id),
+      pickTitle: () =>
+        this.globals.pickTitle('catalog', this.data?.items || []),
     };
   }
 

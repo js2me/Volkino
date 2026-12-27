@@ -1,0 +1,11 @@
+.library-settings {
+  margin: 38px 0;
+  border-top: 1px solid var(--color-border);
+}
+.library-form {
+  max-width: 900px;
+  overflow-wrap: break-word;
+}
+.library-form .btn {
+  max-width: 100%;
+}
