@@ -1,6 +1,6 @@
 'use strict';
 
-// The existing Filmix adapter owns authentication and its poster proxy.
+// Remote poster addresses and credentials stay in the Filmix adapter.
 var catalog = require('./catalog');
 
 function card(item) {

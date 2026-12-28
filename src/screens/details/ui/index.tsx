@@ -1,5 +1,6 @@
 import { Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { PosterImage } from '../../../app/ui/poster-image';
 import { ShuffleButton } from '../../../app/ui/shuffle-button';
 import { WatchlistButton } from '../../../app/ui/watchlist-button';
 import { withViewModel } from 'mobx-view-model-solid';
@@ -32,13 +33,7 @@ export const Details = withViewModel(DetailsVM, ({ model }) => {
             <>
               <Show when={item().poster}>
                 <div class="movie-backdrop" aria-hidden="true">
-                  <img
-                    alt=""
-                    src={item().poster}
-                    onError={(event) => {
-                      event.currentTarget.parentElement!.style.display = 'none';
-                    }}
-                  />
+                  <PosterImage src={item().poster} />
                 </div>
               </Show>
               <div class="movie-details">
@@ -46,16 +41,7 @@ export const Details = withViewModel(DetailsVM, ({ model }) => {
                   <span class="poster-fallback">
                     {item().title.slice(0, 1)}
                   </span>
-                  <Show when={item().poster}>
-                    <img
-                      alt=""
-                      src={item().poster}
-                      loading="lazy"
-                      onError={(event) => {
-                        event.currentTarget.style.display = 'none';
-                      }}
-                    />
-                  </Show>
+                  <PosterImage src={item().poster} lazy />
                 </div>
                 <div class="movie-detail-body">
                   <div class="eyebrow">

@@ -32,3 +32,18 @@ test('all upstream failures report an error, and CUB year filters do not leak ol
  const api=providers.create({now,fetchJSON:async()=>({results:[{id:1,title:'Фильм',release_date:'2025-01-01'},{id:2,title:'Новый',release_date:'2026-01-01'}]})});
  const r=await api.home('cub');assert.deepEqual(r.sections[1].items.map(x=>x.title),['Новый']);
 });
+
+test('CUB and YTS fallback posters use the exact IMDb ID, never a title or an arbitrary URL', () => {
+  const cub = providers.card('cub',{id:10,title:'Film',imdb_id:'tt111',poster_path:'/safe.jpg'});
+  assert.equal(cub.poster, '/catalog-poster?url=' + encodeURIComponent('https://image.tmdb.org/t/p/w200/safe.jpg') + '&imdb=tt111');
+  const backup = '/catalog-poster?url=' + encodeURIComponent('https://images.metahub.space/poster/small/tt111/img');
+  assert.equal(providers.card('cub',{id:10,title:'Film',imdb_id:'tt111'}).poster,backup);
+  assert.equal(providers.card('cub',{id:10,title:'Film',imdb_id:'tt111&url=x'}).poster,'');
+  assert.equal(providers.card('yts',{title:'Film',imdb_code:'tt111',medium_cover_image:'https://other.invalid/1.jpg'}).poster,backup);
+  assert.equal(providers.card('cinemeta',{name:'Film',id:'tt111',poster:'https://images.metahub.space/poster/small/tt222/img'}).poster,backup);
+  const cdn = 'https://img.yts.pw/assets/images/movies/movie_2026/small-cover.jpg';
+  assert.equal(providers.card('yts',{title:'Film',imdb_code:'tt111',medium_cover_image:'bad',small_cover_image:cdn}).poster,
+    '/catalog-poster?url=' + encodeURIComponent(cdn) + '&imdb=tt111');
+  for (const host of ['yts.pw', 'img.yts.pw','yts.gg','img.yts.gg'])
+    assert.ok(providers.image(cdn.replace('img.yts.pw', host), 'yts'));
+});

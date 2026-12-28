@@ -1,6 +1,7 @@
 import { Show } from 'solid-js';
 import { ratingStyle } from '../../../shared/lib/rating-color';
 import type { CatalogItem } from '../../../globals/catalog';
+import { PosterImage } from '../poster-image';
 import { BookmarkIcon } from '../watchlist-button';
 
 export function PosterCard(props: {
@@ -24,16 +25,7 @@ export function PosterCard(props: {
     >
       <div class="poster-art">
         <span class="poster-fallback">{props.item.title.slice(0, 1)}</span>
-        <Show when={props.item.poster}>
-          <img
-            src={props.item.poster}
-            alt=""
-            loading="lazy"
-            onError={(event) => {
-              event.currentTarget.style.display = 'none';
-            }}
-          />
-        </Show>
+        <PosterImage src={props.item.poster} lazy />
         <Show when={props.item.rating}>
           <span class="poster-rating" style={ratingStyle(props.item.rating)}>
             {props.item.rating}

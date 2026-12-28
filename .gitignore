@@ -7,6 +7,7 @@ config.json
 
 catalog-cache.json
 catalog-cache.json.tmp
+/poster-cache/
 
 # Locally installed TorrServer and its databases
 torrserver/

@@ -1,6 +1,7 @@
 import { action, makeObservable, observable, runInAction } from 'mobx';
 import type { ViewModelParams } from 'mobx-view-model';
 import { VM } from '../../../shared/lib/mobx';
+import { posterSource } from '../../../shared/lib/poster';
 import type { CatalogItem } from '../../../globals/catalog';
 import type {
   LatestDetails,
@@ -35,6 +36,7 @@ export class LatestVM extends VM {
   private detailsInFlight = new Map<number, number>();
   private detailsFailed = new Set<number>();
   private posterCache = new Map<string, HTMLImageElement>();
+  private posterAttempts = new Set<string>();
   private detailsTimer: ReturnType<typeof setTimeout> | undefined;
   private detailsCache = new Map<number, LatestDetails>();
 
@@ -179,6 +181,7 @@ export class LatestVM extends VM {
     clearTimeout(this.detailsTimer);
     this.detailsTimer = undefined;
     this.detailsQueue = [];
+    this.posterAttempts.clear();
     if (item && force) this.detailsCache.delete(item.filmixId);
     if (item) this.detailsFailed.delete(item.filmixId);
     this.selected = item || null;
@@ -193,11 +196,19 @@ export class LatestVM extends VM {
     }, 120);
   }
 
-  private warmPoster(url?: string) {
-    if (!url || this.posterCache.has(url)) return;
+  private warmPoster(source?: string) {
+    const url = posterSource(source);
+    if (!url || this.posterCache.has(url) || this.posterAttempts.has(url))
+      return;
+    // Each details response rebuilds the queue. Only try a failed preload
+    // again after the user has changed selection.
+    this.posterAttempts.add(url);
     const image = new Image();
-    image.src = url;
+    image.onerror = () => {
+      if (this.posterCache.get(url) === image) this.posterCache.delete(url);
+    };
     this.posterCache.set(url, image);
+    image.src = url;
     // Retain only a small neighborhood of decoded posters on the TV.
     while (this.posterCache.size > 12)
       this.posterCache.delete(this.posterCache.keys().next().value!);
@@ -215,11 +226,14 @@ export class LatestVM extends VM {
       ...this.data.items.slice(index + 1, index + 4),
       ...this.data.items.slice(Math.max(0, index - 1), index),
     ];
-    nearby.forEach((item) =>
-      this.warmPoster(
-        this.detailsCache.get(item.filmixId)?.poster || item.poster,
-      ),
-    );
+    // The selected image owns its own retry timer in PosterImage.
+    nearby
+      .slice(1)
+      .forEach((item) =>
+        this.warmPoster(
+          this.detailsCache.get(item.filmixId)?.poster || item.poster,
+        ),
+      );
     this.detailsQueue = nearby.filter(
       (item) =>
         !this.detailsCache.has(item.filmixId) &&
@@ -257,7 +271,6 @@ export class LatestVM extends VM {
                   this.detailsCache.delete(
                     this.detailsCache.keys().next().value!,
                   );
-                this.warmPoster(details.poster);
               }
               if (this.selected?.filmixId === item.filmixId) {
                 this.detailsLoading = false;

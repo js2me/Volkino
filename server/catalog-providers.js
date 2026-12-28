@@ -1,15 +1,8 @@
 'use strict';
 // Third-party home collections. The helper never fetches URLs from a response.
-var URL=require('url'),core=require('./core');
+var core=require('./core'),posters=require('./poster-source');
 function plain(value,limit){return core.clean(value).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,limit||500);}
-function image(url,provider){
-  var u=URL.parse(String(url||'')),path=u.pathname||'';
-  if(u.protocol!=='https:'||u.auth||u.port||u.search||u.hash)return '';
-  var ok=provider==='cub'&&u.hostname==='image.tmdb.org'&&/^\/t\/p\/w200\/[a-zA-Z0-9_-]+\.(jpg|png|webp)$/.test(path)||
-    provider==='cinemeta'&&u.hostname==='images.metahub.space'&&/^\/poster\/small\/tt\d+\/img$/.test(path)||
-    provider==='yts'&&u.hostname==='yts.gg'&&/^\/assets\/images\/movies\/[a-zA-Z0-9_-]+\/(small|medium|large)-cover\.(jpg|png|webp)$/.test(path);
-  return ok?'/catalog-poster?url='+encodeURIComponent(url):'';
-}
+function image(address,provider,imdb){return posters.local(address,provider,imdb);}
 function year(value){var m=String(value||'').match(/^(19\d{2}|20\d{2})/);return m?m[1]:'';}
 function rating(value){var n=Number(value);return isFinite(n)&&n>0&&n<=10?String(Math.round(n*10)/10):'';}
 function metadata(y,r){return [y,r?'★ '+r:''].filter(Boolean).join(' · ');}
@@ -22,9 +15,11 @@ function card(provider,m,forcedType){
   else if(/^tt\d{1,12}$/.test(imdb))id='imdb:'+imdb;
   if(!id||!name)return null;
   var y=year(m.release_date||m.first_air_date||m.year||m.releaseInfo||m.released),r=rating(m.vote_average||m.imdbRating||m.rating),poster='';
-  if(provider==='cub'&&/^\/[a-zA-Z0-9_-]+\.(jpg|png|webp)$/.test(m.poster_path||''))poster=image('https://image.tmdb.org/t/p/w200'+m.poster_path,provider);
-  if(provider==='cinemeta')poster=image(m.poster,provider);
-  if(provider==='yts')poster=image(m.medium_cover_image||m.small_cover_image,provider);
+  var backup=posters.imdbSource(imdb);
+  if(provider==='cub'&&/^\/[a-zA-Z0-9_-]+\.(jpg|png|webp)$/.test(m.poster_path||''))poster=image('https://image.tmdb.org/t/p/w200'+m.poster_path,provider,imdb);
+  if(provider==='cinemeta')poster=image(backup?backup.urls[0]:m.poster,provider);
+  if(provider==='yts')poster=image(m.medium_cover_image,provider,imdb)||image(m.small_cover_image,provider,imdb);
+  if(!poster&&backup)poster=image(backup.urls[0],'cinemeta');
   var description=plain(m.overview||m.description||m.description_full||m.synopsis||m.summary,4000);
   return{id:id,title:name,type:type,year:y,rating:r,poster:poster,metadata:metadata(y,r),description:description||'Описание пока недоступно.',originalTitle:plain(m.original_title||m.original_name||m.title_english||''),searchTitle:plain(m.original_title||m.original_name||m.title_english||name),provider:provider};
 }

@@ -52,6 +52,8 @@ export class TitleInfoVM extends VM<{
       loading: observable,
       failed: observable,
       data: observable.ref,
+      item: computed,
+      query: computed,
       response: computed,
       provider: observable,
       ratings: computed,
@@ -76,6 +78,23 @@ export class TitleInfoVM extends VM<{
     }
   }
 
+  get item() {
+    return this.payload?.item || this.globals.detailItem;
+  }
+  get query() {
+    const item = this.item;
+    if (!item || (!item.id && !item.year)) return '';
+    const director = this.payload?.local?.director;
+    return (
+      'key=' +
+      encodeURIComponent(item.id) +
+      titleSearchParams({
+        ...item,
+        originalTitle: item.originalTitle || item.searchTitle,
+      }) +
+      (director ? '&director=' + encodeURIComponent(director) : '')
+    );
+  }
   get response() {
     const local = this.payload?.local;
     if (!local) return this.data;
@@ -141,23 +160,16 @@ export class TitleInfoVM extends VM<{
     else if (this.expanded) this.reveal();
   }
   load() {
-    const item = this.payload?.item || this.globals.detailItem;
+    const item = this.item;
     if (!item || this.loading) return;
-    if (!item.id && !item.year) {
+    if (!this.query) {
       this.reveal();
       return;
     }
-    const director = this.payload?.local?.director;
     this.loading = true;
     this.failed = false;
     this.globals.api<Response>(
-      'title-info?key=' +
-        encodeURIComponent(item.id) +
-        titleSearchParams({
-          ...item,
-          originalTitle: item.originalTitle || item.searchTitle,
-        }) +
-        (director ? '&director=' + encodeURIComponent(director) : ''),
+      'title-info?' + this.query,
       null,
       (error, data) => {
         if (

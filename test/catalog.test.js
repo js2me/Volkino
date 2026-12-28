@@ -69,3 +69,34 @@ test('home caches external sources separately and restores stale results for the
   assert.throws(()=>restored.externalHome('unknown',load('bad')));
  }finally{fs.rmSync(dir,{recursive:true});}
 });
+
+test('one malformed VilkaDB thumbnail cannot break its row and IMDb cards have a safe fallback', () => {
+  const bad = {...card(2),logo_30x30:'https://fxmlparsers.in.net/VilkaDB/?wimg=1&wimg=2'};
+  const imdb = {...bad,playlist_url:'https://fxmlparsers.in.net/VilkaDB/?id=tmdb&imdbid=tt100'};
+  const result = catalog.cards({channels:[card(1),bad,imdb]});
+  assert.equal(result.length,3);
+  assert.match(result[0].poster,/^\/poster\?path=/);
+  assert.equal(result[1].poster,'');
+  assert.equal(result[2].poster,'/catalog-poster?url='+encodeURIComponent('https://images.metahub.space/poster/small/tt100/img'));
+  for (const value of [null,123,[],{},'http://[','https://user@image.tmdb.org/t/p/w200/a.jpg','ftp://image.tmdb.org/t/p/w200/a.jpg'])
+    assert.equal(catalog.posterPath(value),'');
+});
+
+test('a partial catalog refresh retains the missing cover for the same ID only', async () => {
+  let time = Date.now();
+  const api = catalog.create({now:()=>time});
+  const poster = '/poster?path=%2Ft%2Fp%2Fw200%2Ffoo.jpg';
+  const rows = items => async () => ({sections:[{id:'popular',items}]});
+  await api.externalHome('cub',rows([
+    {id:'tmdb:movie:1',poster},{id:'tmdb:movie:2',poster:'https://bad.invalid/untrusted.jpg'},
+    {id:'tmdb:movie:3',poster}
+  ]));
+  time += 4*3600000;
+  const fresh = await api.externalHome('cub',rows([
+    {id:'tmdb:movie:1',poster:''},{id:'tmdb:tv:1',poster:''},
+    {id:'tmdb:movie:2',poster:''},{id:'tmdb:movie:3',poster:poster.replace('foo','bar')}
+  ]));
+  assert.deepEqual(fresh.sections[0].items.map(m=>m.poster),[poster,'','',poster.replace('foo','bar')]);
+  const other = await api.externalHome('yts',rows([{id:'tmdb:movie:1',poster:''}]));
+  assert.equal(other.sections[0].items[0].poster,'');
+});

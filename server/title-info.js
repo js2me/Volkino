@@ -215,6 +215,42 @@ function bounded(load, ms) {
   });
 }
 
+// Reuse the ratings matchers without fetching ratings, descriptions and
+// other providers after an unambiguous cross-reference has been found.
+async function identify(context, get, filmix, timeout) {
+  const c = Object.assign({}, context);
+  let failure;
+  async function tryRead(_provider, fn) {
+    try { return await fn(); }
+    catch (error) { failure = error; return null; }
+  }
+  if (c.filmix && filmix && (!c.year || names(c).length === 1)) {
+    const m = await bounded(function () { return filmix.details(c.filmix); }, timeout);
+    if (!m || Number(m.id) !== c.filmix || (m.type && m.type !== c.type) ||
+        !text(m.title) || !compatibleYear(c, year(m.year))) return null;
+    c.title = text(m.title);
+    c.originalTitle = text(m.originalTitle) || c.originalTitle;
+    c.year = year(m.year) || c.year;
+  }
+  if (!c.year && !c.imdb && !c.tmdb) return null;
+  const matchers = c.tmdb ? [cub] : c.imdb ? [cinemeta, cub] : [cub, cinemeta];
+  for (const match of matchers) {
+    // A name-based Cinemeta fallback must match the supplied original title.
+    const criteria = match === cinemeta && c.originalTitle && !c.imdb
+      ? Object.assign({}, c, {title: c.originalTitle}) : c;
+    const hit = await tryRead(match.name, function () { return match(criteria, get, tryRead); });
+    if (!hit || (c.imdb && !hit.tmdb) || (c.tmdb && !hit.imdb)) continue;
+    // A partial match (e.g. Cinemeta with IMDb only) may still need the
+    // original search terms for a later exact-ID cross-reference.
+    return {
+      type: c.type, title: c.title, originalTitle: c.originalTitle,
+      year: hit.card.year || c.year, tmdb: hit.tmdb, imdb: hit.imdb,
+    };
+  }
+  if (failure) throw failure;
+  return null;
+}
+
 function create(options) {
   options = options || {};
   const cache = new Map();
@@ -301,4 +337,4 @@ function create(options) {
   return { lookup: lookup };
 }
 
-module.exports = { create: create };
+module.exports = { create: create, context: context, identify: identify };

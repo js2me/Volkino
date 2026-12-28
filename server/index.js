@@ -32,7 +32,9 @@ function tsAuth() { return config.torrserverMode === 'local' ? null : {username:
 var token = crypto.randomBytes(24).toString('hex');
 var catalog=catalogModule.create({cacheFile:path.join(path.dirname(CONFIG),'catalog-cache.json'),fetchPage:function(endpoint){return request(catalogModule.origin,endpoint,null,null,14000).then(JSON.parse);}});
 var filmix=filmixModule.create({getConfig:function(){return config;},saveConfig:saveConfig});
+var posters = require('./posters').create({directory:path.join(path.dirname(CONFIG), 'poster-cache'), filmix:filmix});
 var titleInfo = require('./title-info').create({filmix:filmix});
+var titleComments = require('./title-comments').create({filmix:filmix});
 var onlinePublic = require('./online-public').create();
 var libraries = require('./media-library').create({
   getAccounts:function () { return config.mediaAccounts || {}; },
@@ -82,7 +84,6 @@ function saveDownload(b) {
     return downloads.add(spec, identity);
   });
 }
-var imageCache={},imageBytes=0;
 function request(base, endpoint, data, auth, timeout) {
   return new Promise(function (resolve, reject) {
     if (!base) return reject(new Error('Сначала укажите адрес TorrServer в настройках'));
@@ -158,10 +159,15 @@ function saveConfig(data,accounts) {
   var next = validateConfig(data);
   // Only the helper's login and logout handlers may replace private sessions.
   if (accounts) next.mediaAccounts = accounts;
-  var clearFilmix = next.filmixApiUrl!==config.filmixApiUrl || next.filmixToken!==config.filmixToken || next.filmixTransport!==config.filmixTransport || next.filmixWebAccessToken!==config.filmixWebAccessToken;
+  var clearFilmix = ['filmixApiUrl','filmixSiteUrl','filmixToken','filmixTransport','filmixWebAccessToken','filmixWebRefreshToken','filmixWebHash']
+    .some(function (key) { return next[key] !== config[key]; });
   // Credentials stay in the helper config, outside the app's browser storage.
   fs.writeFileSync(CONFIG + '.tmp', JSON.stringify(next, null, 2), { mode: 384 }); fs.renameSync(CONFIG + '.tmp', CONFIG); config = next;
-  if(clearFilmix && catalog)catalog.clearHome('filmix');
+  if (clearFilmix) {
+    catalog.clearHome('filmix');
+    filmix.clearPosters();
+    posters.clearPrivate();
+  }
 }
 function search(query) {
   query = query.trim(); if (query.length < 2 || query.length > 160) throw new Error('Введите от 2 до 160 символов');
@@ -200,19 +206,6 @@ function stream(req, res, q) {
   proxy.setTimeout(90000, function () { proxy.destroy(); if (!res.headersSent) json(res, 504, { error: 'Таймаут TorrServer' }); else res.destroy(); });
   proxy.on('error', function (e) { if (!res.headersSent) json(res, 502, { error: e.message }); else res.destroy(); });
   res.on('close', function () { proxy.destroy(); }); proxy.end();
-}
-function sendPoster(req,res,p){
-  if(!/^\/t\/p\/w200\/[a-zA-Z0-9_-]+\.(jpg|png|webp)$/.test(p||'')){json(res,400,{error:'Некорректный постер'});return;}
-  function send(data,type){res.writeHead(200,{'Content-Type':type,'Content-Length':data.length,'Cache-Control':'public, max-age=10800','X-Content-Type-Options':'nosniff'});res.end(req.method==='HEAD'?undefined:data);}
-  if(imageCache[p]){imageCache[p].at=Date.now();send(imageCache[p].data,imageCache[p].type);return;}
-  var remote=http.get(catalogModule.origin+'/VilkaDB/?wimg='+encodeURIComponent('http://image.tmdb.org'+p),function(up){
-    var type=String(up.headers['content-type']||'').split(';')[0];
-    if(up.statusCode!==200||!/^image\/(jpeg|png|webp)$/.test(type)){up.resume();json(res,502,{error:'Постер недоступен'});return;}
-    var chunks=[],length=0,failed=false;up.on('data',function(c){length+=c.length;if(length>1024*1024){failed=true;remote.destroy();if(!res.headersSent)json(res,502,{error:'Постер слишком большой'});}else chunks.push(c);});
-    up.on('end',function(){if(failed)return;var data=Buffer.concat(chunks);while(imageBytes+data.length>6*1024*1024){var keys=Object.keys(imageCache).sort(function(a,b){return imageCache[a].at-imageCache[b].at;});if(!keys.length)break;imageBytes-=imageCache[keys[0]].data.length;delete imageCache[keys[0]];}if(imageCache[p])imageBytes-=imageCache[p].data.length;imageCache[p]={data:data,type:type,at:Date.now()};imageBytes+=data.length;send(data,type);});
-    up.on('error',function(){if(!res.headersSent)json(res,502,{error:'Постер недоступен'});});
-  });
-  remote.setTimeout(10000,function(){remote.destroy();if(!res.headersSent)json(res,504,{error:'Таймаут постера'});});remote.on('error',function(){if(!res.headersSent)json(res,502,{error:'Постер недоступен'});});
 }
 var server = http.createServer(function (req, res) {
   // Bind locally on TV. Reject DNS rebinding and cross-site state changes.
@@ -265,7 +258,10 @@ var server = http.createServer(function (req, res) {
     }
     if (route === '/api/filmix/post' && req.method === 'GET') return filmix.post(q.id);
     if (route === '/api/filmix/details' && req.method === 'GET') return filmix.details(q.id);
-    if (route === '/filmix-poster' && (req.method === 'GET'||req.method === 'HEAD')) {filmix.poster(req,res,q.id);return null;}
+    if (['/catalog-poster','/poster','/filmix-poster'].indexOf(route) >= 0 && (req.method === 'GET' || req.method === 'HEAD')) {
+      if (req.headers['sec-fetch-site'] === 'cross-site') return json(res,403,{error:'Недопустимый источник'});
+      return posters.serve(req, res, route, q);
+    }
     if (route === '/api/filmix/play' && req.method === 'POST') return body(req).then(function(b){return filmix.grant({id:b.id,fileId:b.fileId,voice:String(b.voice||''),quality:b.quality});});
     if (route === '/api/filmix/profile' && req.method === 'GET') return filmix.profile(true);
     if (route === '/api/filmix/auth/start' && req.method === 'POST') return filmix.authStart();
@@ -290,12 +286,11 @@ var server = http.createServer(function (req, res) {
       return null;
     }
     if (route === '/api/title-info' && req.method === 'GET') return titleInfo.lookup(q);
+    if (route === '/api/title-comments' && req.method === 'GET') return titleComments.lookup(q);
     if (route === '/api/catalog/sources' && req.method === 'GET') return {sources:catalogBrowse.sources()};
     if (route === '/api/catalog/browse' && req.method === 'GET') return catalogBrowse.browse(q.provider||config.catalogBrowseProvider,q);
     if (route === '/api/catalog/home' && req.method === 'GET') {var provider=config.catalogProvider;return provider==='vilkadb'?catalog.home():catalog.externalHome(provider,function(){return provider==='filmix'?catalogFilmix.home(filmix):providers.home(provider);});}
     if (route === '/api/catalog/item' && req.method === 'GET') {var key=String(q.key||'');return /^filmix:/.test(key)?catalogFilmix.details(filmix,key):catalog.item(key);}
-    if (route === '/catalog-poster' && (req.method === 'GET'||req.method === 'HEAD')) return catalogHttp.poster(req,res,String(q.url||''));
-    if (route === '/poster' && (req.method === 'GET'||req.method === 'HEAD')) {sendPoster(req,res,String(q.path||''));return null;}
     if (route === '/api/search' && req.method === 'GET') return titleSearch.context(q) ? titleSearch.find(titleSearch.context(q),search,true) : search(String(q.q || ''));
     if (route === '/api/enable-search' && req.method === 'POST') return tsJSON('/settings', { action: 'get' }).then(function (s) { if (s.EnableRutorSearch) return { ok: true }; s.EnableRutorSearch = true; return ts('/settings', { action: 'set', sets: s }).then(function () { return { ok: true, message: 'Поиск включён. Первая загрузка индекса может занять несколько минут.' }; }); });
     if (route === '/api/torrents' && req.method === 'GET') return tsJSON('/torrents', { action: 'list' });
