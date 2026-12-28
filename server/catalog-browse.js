@@ -360,6 +360,7 @@ function create(options) {
             hasMore: !!page.hasMore && f.page < 500,
             updatedAt: Date.now(),
           });
+          if (old && provider !== 'filmix') catalog.restorePosters(old, result);
           cache[key] = result;
           Object.keys(cache)
             .slice(0, -64)

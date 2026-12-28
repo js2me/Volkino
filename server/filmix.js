@@ -2,14 +2,28 @@
 // Filmix mobile API v2 adapter. Node 8 / webOS, no dependencies.
 var http=require('http'),https=require('https'),URL=require('url'),crypto=require('crypto'),dns=require('dns'),net=require('net');
 var DEFAULT_API='http://filmixapp.cyou/api/v2',DEFAULT_SITE='https://filmix.my';
-var recent=require('./recent');
+var recent=require('./recent'), requestUntil=require('./filmix-request');
 function number(value,name){var n=Number(value);if(!/^\d+$/.test(String(value))||!isFinite(n)||n<1||n>2147483647)throw new Error('Некорректный '+name);return n;}
 function mediaURL(value){var u=URL.parse(String(value||''));if(!/^https?:$/.test(u.protocol||'')||!u.hostname||u.auth||u.hash)throw new Error('Filmix вернул некорректную ссылку на видео');return u;}
 function publicAddress(address){
   if(net.isIP(address)===4){var p=address.split('.').map(Number);return !(p[0]===0||p[0]===10||p[0]===127||p[0]>=224||p[0]===169&&p[1]===254||p[0]===172&&p[1]>=16&&p[1]<=31||p[0]===192&&p[1]===168||p[0]===100&&p[1]>=64&&p[1]<=127||p[0]===198&&(p[1]===18||p[1]===19));}
   if(net.isIP(address)===6)return /^2[0-9a-f]{3}:/i.test(address);return false;
 }
-function publicLookup(host,options,done){dns.lookup(host,{all:true},function(err,list){if(err)return done(err);var address=list.filter(function(a){return publicAddress(a.address);})[0];if(!address||list.some(function(a){return !publicAddress(a.address);}))return done(new Error('Недопустимый адрес видеосервера'));if(options&&options.all)done(null,[address]);else done(null,address.address,address.family);});}
+function publicLookup(host, options, done) {
+  dns.lookup(host, {all:true}, function (error, records) {
+    if (error) return done(error);
+    if (!records.length || records.some(function (r) { return !publicAddress(r.address); })) {
+      var invalid = new Error('Недопустимый адрес источника');
+      invalid.code = 'EHOSTUNREACH';
+      return done(invalid);
+    }
+    // Many older televisions have IPv6 DNS records but no usable IPv6 route.
+    var first = records.find(function (r) { return r.family === 4; }) || records[0];
+    if (options && options.all) done(null, [first]);
+    else done(null, first.address, first.family);
+  });
+}
+
 function qualities(link,explicit){var match=String(link).match(/\[([\d,]+)\]/);var raw=match?match[1].split(','):Array.isArray(explicit)?explicit:[];return raw.map(Number).filter(function(q,i,a){return q>=144&&q<=4320&&a.indexOf(q)===i;}).sort(function(a,b){return b-a;});}
 function normalizePost(post,cap){
   if(!post||!post.id||!post.player_links)throw new Error('Filmix не вернул список видео');
@@ -34,16 +48,18 @@ function createMobile(options){
   var grants={},pending=null,profileCache=null,lookup=options.lookup||publicLookup,latestCache={},latestPending={},detailsCache={};
   function config(){return options.getConfig();}
   function credentials(){var c=config();if(!c.filmixDeviceId){options.saveConfig({filmixDeviceId:crypto.randomBytes(8).toString('hex')});c=config();}return c;}
-  function api(endpoint,extra,tokenOverride){
+  function api(endpoint,extra,tokenOverride,deadline){
     var c=credentials(),q=Object.assign({user_dev_id:c.filmixDeviceId,user_dev_name:'VolKino',user_dev_vendor:'LG',user_dev_os:'webOS',user_dev_apk:'2.2.13'},extra||{}),secret=tokenOverride===undefined?c.filmixToken:tokenOverride;
     if(secret)q.user_dev_token=secret;
     var address=(c.filmixApiUrl||DEFAULT_API)+'/'+endpoint+'?'+Object.keys(q).map(function(k){return encodeURIComponent(k)+'='+encodeURIComponent(q[k]);}).join('&');
-    return new Promise(function(resolve,reject){
+    return requestUntil(deadline || Date.now()+15000, function(resolve,reject){
       var req=(/^https:/.test(address)?https:http).get(Object.assign({},URL.parse(address),{headers:{Accept:'application/json','User-Agent':'VolKino/0.6'}}),function(res){
-        var chunks=[],size=0;if(res.statusCode!==200){res.resume();return reject(new Error('Filmix: HTTP '+res.statusCode));}
+        var chunks=[],size=0;if(res.statusCode!==200){req.destroy();return reject(new Error('Filmix: HTTP '+res.statusCode));}
         res.on('data',function(chunk){size+=chunk.length;if(size>8*1024*1024){req.destroy();reject(new Error('Слишком большой ответ Filmix'));}else chunks.push(chunk);});res.on('error',function(){reject(new Error('Ответ Filmix прерван'));});res.on('aborted',function(){reject(new Error('Ответ Filmix прерван'));});
         res.on('end',function(){try{var data=JSON.parse(Buffer.concat(chunks).toString());if(data&&(!Array.isArray(data))&&(data.error||data.status==='error'||data.error_message||data.user_message))throw new Error('Filmix отказал в доступе. Проверьте аккаунт и адрес API.');resolve(data);}catch(e){reject(new Error(e.message.indexOf('Filmix')>=0?e.message:'Filmix вернул некорректный JSON'));}});
-      });req.setTimeout(15000,function(){req.destroy();reject(new Error('Filmix не ответил вовремя'));});req.on('error',function(){reject(new Error('Не удалось подключиться к Filmix. Проверьте адрес API и сеть.'));});
+      });
+      req.on('error',function(){reject(new Error('Не удалось подключиться к Filmix. Проверьте адрес API и сеть.'));});
+      return req;
     });
   }
   function profile(refresh,secret){
@@ -55,50 +71,55 @@ function createMobile(options){
   function post(id){id=number(id,'ID Filmix');return profile().then(function(p){return api('post/'+id).then(function(r){return normalizePost(r,p.maxQuality);});});}
   function search(query){query=String(query||'').trim();if(query.length<2||query.length>160)return Promise.reject(new Error('Введите от 2 до 160 символов'));return api('search',{story:query}).then(function(r){if(!Array.isArray(r))throw new Error('Неизвестный формат поиска Filmix');return {results:r.slice(0,100).filter(function(e){return e&&/^\d+$/.test(String(e.id));}).map(function(e){return {id:Number(e.id),title:String(e.title||e.original_title||'Filmix').slice(0,500),originalTitle:String(e.original_title||'').slice(0,500),year:Number(e.year)||0};})};});}
   function publicPost(id){return post(id).then(function(r){return Object.assign({},r,{files:r.files.map(function(f){var out=Object.assign({},f);delete out.link;return out;})});});}
-  function metadata(value){
+  function metadata(value,force,deadline){
     var id=number(value,'ID Filmix'),c=config(),key=(c.filmixApiUrl||DEFAULT_API)+'|'+(c.filmixToken||'')+'|'+id;
-    if(detailsCache[key]&&detailsCache[key].expires>Date.now())return detailsCache[key].promise;
+    if(!force&&detailsCache[key]&&detailsCache[key].expires>Date.now())return detailsCache[key].promise;
     function text(value){return String(value||'').replace(/<br\s*\/?\s*>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').replace(/&quot;/g,'"').replace(/&#039;/g,"'").replace(/&amp;/g,'&').trim().slice(0,12000);}
     function list(value){return Array.isArray(value)?value.slice(0,20).map(text):[];}
     function rating(value){var n=Number(value);return n>0&&n<=10?n.toFixed(1):'';}
-    var promise=api('post/'+id).then(function(r){
+    var promise=api('post/'+id,null,undefined,deadline).then(function(r){
       if(!r||Number(r.id)!==id)throw new Error('Filmix не вернул описание');
       return {poster:String(r.poster||''),info:{id:id,title:text(r.title),originalTitle:text(r.original_title),
         poster:r.poster?'/filmix-poster?id='+id:'',description:text(r.short_story),year:String(r.year||''),duration:Number(r.duration)||0,
         genres:list(r.categories),countries:list(r.countries),actors:list(r.actors),directors:list(r.directors),imdbRating:rating(r.imdb_rating),kpRating:rating(r.kp_rating)}};
-    }).catch(function(error){delete detailsCache[key];throw error;});
+    }).catch(function(error){if(detailsCache[key] && detailsCache[key].promise===promise)delete detailsCache[key];throw error;});
     detailsCache[key]={promise:promise,expires:Date.now()+300000};
     Object.keys(detailsCache).slice(0,-64).forEach(function(k){delete detailsCache[k];});
     return promise;
   }
   function details(id){return metadata(id).then(function(entry){return entry.info;});}
-  function poster(req,res,id){
-    function fail(){if(!res.headersSent){res.writeHead(502);res.end();}}
-    metadata(id).then(function(entry){
-      function load(address,redirects){
-      var u=mediaURL(address);
-      if(net.isIP(u.hostname)&&!publicAddress(u.hostname))throw new Error('Недопустимый адрес постера');
-      var remote=(u.protocol==='https:'?https:http).get(Object.assign({},u,{lookup:lookup}),function(up){
-        var type=String(up.headers['content-type']||'').split(';')[0],chunks=[],size=0;
-        if([301,302,303,307,308].indexOf(up.statusCode)>=0&&up.headers.location&&redirects>0){
-          up.resume();try{load(URL.resolve(address,up.headers.location),redirects-1);}catch(_){fail();}return;
-        }
-        if(up.statusCode!==200||!/^image\/(jpeg|png|webp)$/.test(type)){up.resume();return fail();}
-        up.on('data',function(chunk){size+=chunk.length;if(size>2*1024*1024){remote.destroy();fail();}else chunks.push(chunk);});
-        up.on('error',fail);up.on('aborted',fail);
-        up.on('end',function(){if(res.finished||size>2*1024*1024)return;var data=Buffer.concat(chunks);res.writeHead(200,{'Content-Type':type,'Content-Length':data.length,'Cache-Control':'public, max-age=10800','X-Content-Type-Options':'nosniff'});res.end(req.method==='HEAD'?undefined:data);});
+  // Keep the catalog's thumbnail hints inside the adapter. Public rows never
+  // carry upstream links and a whole page does not need one /post call per card.
+  var hints = new Map();
+  function prefix() {
+    var c = config();
+    return (c.filmixApiUrl || DEFAULT_API) + '|' + (c.filmixToken || '') + '|';
+  }
+  function catalog(query) {
+    var account = prefix();
+    return api('catalog',query).then(function (rows) {
+      if (Array.isArray(rows) && prefix() === account) rows.slice(0,100).forEach(function (row) {
+        if (!row || !/^[1-9]\d{0,9}$/.test(String(row.id)) || typeof row.poster !== 'string' || row.poster.length > 2048) return;
+        var key = account + row.id;
+        hints.delete(key);
+        hints.set(key, {address:row.poster, expires:Date.now() + 300000});
+        if (hints.size > 200) hints.delete(hints.keys().next().value);
       });
-      remote.setTimeout(8000,function(){remote.destroy();fail();});remote.on('error',fail);
-      res.on('close',function(){remote.destroy();});
-      }
-      load(entry.poster,3);
-    }).catch(fail);
+      return rows;
+    });
+  }
+  async function posterSource(value, force, deadline) {
+    var id = number(value, 'ID Filmix'), key = prefix() + id, hint = hints.get(key);
+    var secure = /^https:/.test(config().filmixApiUrl || DEFAULT_API);
+    if (!force && hint && hint.expires > Date.now()) return {url:hint.address, secure:secure};
+    hints.delete(key);
+    return {url:(await metadata(id, force, deadline)).poster, secure:secure};
   }
   function latest(value,refresh){
     var page=recent.pageNumber(value),c=config(),key=(c.filmixApiUrl||DEFAULT_API)+'|'+(c.filmixToken||'')+'|'+page,old=latestCache[key];
     if(!refresh&&old&&Date.now()-old.updatedAt<300000)return Promise.resolve(Object.assign({},old,{cached:true}));
     if(latestPending[key])return latestPending[key];
-    latestPending[key]=api('catalog',{orderby:'date',orderdir:'desc',page:page}).then(function(data){
+    latestPending[key]=catalog({orderby:'date',orderdir:'desc',page:page}).then(function(data){
       var result=recent.filmixPage(data,page);latestCache[key]=result;
       Object.keys(latestCache).slice(0,-8).forEach(function(k){delete latestCache[k];});return result;
     },function(error){if(old)return Object.assign({},old,{cached:true,stale:true});throw error;}).then(function(result){delete latestPending[key];return result;},function(error){delete latestPending[key];throw error;});
@@ -124,13 +145,18 @@ function createMobile(options){
   function authStart(){return api('token_request',null,'').then(function(r){var code=String(r.user_code||''),secret=r.user_dev_token||r.code;if(!code||typeof secret!=='string'||!secret)throw new Error('Filmix не выдал код устройства');pending={code:code,token:secret,expires:Date.now()+15*60*1000,base:config().filmixApiUrl||DEFAULT_API};return {code:code,activationUrl:(config().filmixSiteUrl||DEFAULT_SITE)+'/consoles'};});}
   function authCheck(){if(!pending||pending.expires<Date.now()||pending.base!==(config().filmixApiUrl||DEFAULT_API))return Promise.reject(new Error('Сначала получите новый код устройства'));return profile(true,pending.token).then(function(p){options.saveConfig({filmixToken:pending.token});pending=null;profileCache=null;return p;});}
   function disconnect(){options.saveConfig({filmixToken:''});pending=null;profileCache=null;grants={};return {ok:true};}
-  return {catalog:function(query){return api('catalog',query);},latest:latest,details:details,poster:poster,search:search,post:publicPost,grant:grant,stream:stream,profile:profile,authStart:authStart,authCheck:authCheck,disconnect:disconnect};
+  function clearPosters() { hints.clear(); detailsCache = {}; }
+  return {catalog:catalog,latest:latest,details:details,clearPosters:clearPosters,posterSource:posterSource,search:search,post:publicPost,grant:grant,stream:stream,profile:profile,authStart:authStart,authCheck:authCheck,disconnect:disconnect};
 }
 function create(options){
   var mobile,web,facade={};
+  facade.clearPosters = function () {
+    if (mobile) mobile.clearPosters();
+    if (web) web.clearPosters();
+  };
   // The public mobile catalogue is also usable with Filmix TV playback accounts.
   facade.catalog=function(query){return (mobile||(mobile=createMobile(options))).catalog(query);};
-  ['latest','details','poster','search','post','grant','stream','profile','authStart','authCheck','disconnect','login'].forEach(function(method){
+  ['latest','details','posterSource','search','post','grant','stream','profile','authStart','authCheck','disconnect','login'].forEach(function(method){
     facade[method]=function(){
       var adapter;
       if(options.getConfig().filmixTransport==='web')adapter=web||(web=require('./filmix-web').create(Object.assign({},options,{publicLookup:publicLookup,publicAddress:publicAddress})));

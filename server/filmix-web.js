@@ -1,7 +1,7 @@
 'use strict';
 // FilmixTV's web protocol (MSX opens https://filmix.tv/intro).
 var http=require('http'),https=require('https'),URL=require('url'),crypto=require('crypto'),net=require('net');
-var recent=require('./recent');
+var recent=require('./recent'), requestUntil=require('./filmix-request');
 var SITE='https://filmix.tv',API='https://api.filmix.tv/api-fx';
 var UA='Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager';
 function id(value){var n=Number(value);if(!/^\d+$/.test(String(value))||n<1||n>2147483647)throw new Error('Некорректный ID Filmix');return n;}
@@ -38,7 +38,7 @@ function create(options){
   }
   function request(address,settings){
     settings=settings||{};
-    return new Promise(function(resolve,reject){
+    return requestUntil(settings.deadline || Date.now()+20000, function(resolve,reject){
       var u=URL.parse(address),data=settings.body===undefined?null:JSON.stringify(settings.body),h=headers(settings.headers);
       if(data){h['Content-Type']='application/json;charset=UTF-8';h['Content-Length']=Buffer.byteLength(data);}
       var req=(u.protocol==='https:'?https:http).request(Object.assign({},u,{method:settings.method||'GET',headers:h}),function(res){
@@ -46,7 +46,8 @@ function create(options){
         res.on('error',function(){reject(new Error('Ответ Filmix TV прерван'));});res.on('aborted',function(){reject(new Error('Ответ Filmix TV прерван'));});
         res.on('end',function(){if(settings.cookies)saveCookies(res.headers['set-cookie']);resolve({status:res.statusCode,headers:res.headers,text:Buffer.concat(chunks).toString()});});
       });
-      req.setTimeout(20000,function(){req.destroy();reject(new Error('Filmix TV не ответил вовремя'));});req.on('error',function(){reject(new Error('Нет соединения с Filmix TV'));});req.end(data);
+      req.on('error',function(){reject(new Error('Нет соединения с Filmix TV'));});req.end(data);
+      return req;
     });
   }
   function needSession(){if(!config().filmixWebHash||!config().filmixWebAccessToken)throw new Error('Войдите в Filmix TV в настройках приложения');}
@@ -67,15 +68,15 @@ function create(options){
       var result;try{result=JSON.parse(r.text);}catch(_){throw new Error('Filmix TV вернул некорректный JSON');}return result;
     });
   }
-  function page(path,retry){
-    needSession();return request(site+path,{cookies:true,headers:{Accept:'text/html',Cookie:cookies()}}).then(function(r){
-      if((r.status===401||r.status===403||r.status===302&&/login/.test(r.headers.location||''))&&!retry)return refresh().then(function(){return page(path,true);});
+  function page(path,retry,deadline){
+    needSession();return request(site+path,{deadline:deadline,cookies:true,headers:{Accept:'text/html',Cookie:cookies()}}).then(function(r){
+      if((r.status===401||r.status===403||r.status===302&&/login/.test(r.headers.location||''))&&!retry)return refresh().then(function(){return page(path,true,deadline);});
       if(r.status!==200)throw new Error('Не удалось открыть Filmix TV. Войдите заново в настройках');return r.text;
     });
   }
-  function watch(value,force){
+  function watch(value,force,deadline){
     var n=id(value),key=identity()+'|'+n,old=cache[key];if(!force&&old&&old.expires>Date.now())return old.promise;
-    var promise=page('/watch?id='+n).then(function(html){var d=playerData(html);if(!d.movie||Number(d.movie.id)!==n)throw new Error('Filmix TV вернул другое видео');return d;}).catch(function(e){delete cache[key];throw e;});
+    var promise=page('/watch?id='+n,false,deadline).then(function(html){var d=playerData(html);if(!d.movie||Number(d.movie.id)!==n)throw new Error('Filmix TV вернул другое видео');return d;}).catch(function(e){if(cache[key] && cache[key].promise===promise)delete cache[key];throw e;});
     cache[key]={promise:promise,expires:Date.now()+120000};Object.keys(cache).slice(0,-32).forEach(function(k){delete cache[k];});return promise;
   }
   function profile(){return api('me').then(function(u){return {authenticated:true,login:text(u.login),maxQuality:cap(u),plan:u.is_pro_plus?'PRO+':u.is_pro?'PRO':'Аккаунт',transport:'web'};});}
@@ -112,18 +113,17 @@ function create(options){
     function fail(){if(closed||res.finished)return;if(!res.headersSent){res.writeHead(502);res.end('Поток Filmix TV недоступен');}else res.destroy();}
     function load(value,redirects){
       if(closed)return;var u;try{u=mediaURL(value);}catch(_){return fail();}
-      var h=headers({'Accept-Encoding':'identity'});if(req.headers.range&&!settings.image)h.Range=req.headers.range;
+      var h=headers({'Accept-Encoding':'identity'});if(req.headers.range)h.Range=req.headers.range;
       remote=(u.protocol==='https:'?https:http).request(Object.assign({},u,{method:req.method,headers:h,lookup:options.lookup||options.publicLookup}),function(up){
         if(up.statusCode>=300&&up.statusCode<400&&up.headers.location){up.resume();if(!redirects)return fail();return load(URL.resolve(value,up.headers.location),redirects-1);}
         var type=String(up.headers['content-type']||''),playlist=/mpegurl/i.test(type)||/\.m3u8(?:\?|$)/i.test(value);
-        if(settings.image&&(up.statusCode!==200||!/^image\/(jpeg|png|webp)(?:;|$)/.test(type))){up.resume();return fail();}
         if(req.method==='HEAD'){up.resume();res.writeHead(up.statusCode,{'Content-Type':playlist?'application/vnd.apple.mpegurl':type,'Cache-Control':'no-store'});res.end();return;}
-        if(settings.image||playlist&&settings.key){
-          var chunks=[],size=0,limit=settings.image?2*1024*1024:1024*1024;
+        if(playlist&&settings.key){
+          var chunks=[],size=0,limit=1024*1024;
           up.on('data',function(c){size+=c.length;if(size>limit){remote.destroy();fail();}else chunks.push(c);});up.on('error',fail);up.on('aborted',fail);
           up.on('end',function(){if(closed||res.finished||size>limit)return;var data=Buffer.concat(chunks);
             if(playlist){var body=data.toString();if(body.indexOf('#EXTM3U')!==0)return fail();body=body.split(/\r?\n/).map(function(line){if(line&&line[0]!=='#')return child(settings.key,URL.resolve(value,line));return line.replace(/URI="([^"]+)"/g,function(_,uri){return 'URI="'+child(settings.key,URL.resolve(value,uri))+'"';});}).join('\n');data=Buffer.from(body);type='application/vnd.apple.mpegurl';}
-            res.writeHead(200,{'Content-Type':type,'Content-Length':data.length,'Cache-Control':settings.image?'private, max-age=10800':'no-store','X-Content-Type-Options':'nosniff'});res.end(req.method==='HEAD'?undefined:data);
+            res.writeHead(200,{'Content-Type':type,'Content-Length':data.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(req.method==='HEAD'?undefined:data);
           });return;
         }
         var out={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};['content-type','content-length','content-range','accept-ranges'].forEach(function(h){if(up.headers[h])out[h]=up.headers[h];});res.writeHead(up.statusCode,out);up.on('error',fail);up.on('aborted',fail);if(req.method==='HEAD'){up.resume();res.end();}else up.pipe(res);
@@ -135,7 +135,10 @@ function create(options){
     if(parts.length>1){var pair=parts[1].split('.'),address;try{address=Buffer.from(pair[0].replace(/-/g,'+').replace(/_/g,'/'),'base64').toString();}catch(_){res.writeHead(403);res.end();return;}var sig=crypto.createHmac('sha256',signingKey).update(key+'\n'+address).digest('hex');if(pair[1]!==sig){res.writeHead(403);res.end();return;}return proxy(req,res,address,{key:key});}
     (Date.now()-g.updated>120000?resolve(g.spec,true).then(function(address){g.url=address;g.updated=Date.now();}):Promise.resolve()).then(function(){proxy(req,res,g.url,{key:key});},function(){res.writeHead(502);res.end();});
   }
-  function poster(req,res,value){watch(value).then(function(d){proxy(req,res,d.movie.poster,{image:true});},function(){res.writeHead(502);res.end();});}
+  async function posterSource(value, force, deadline) {
+    var data = await watch(value, force, deadline);
+    return {url:data.movie.poster, web:true};
+  }
   function login(name,password){
     name=String(name||'').trim();password=String(password||'');if(!name||!password)throw new Error('Введите логин и пароль Filmix TV');
     return request(site+'/login?tab=remote',{cookies:true,headers:{Cookie:cookies(),Accept:'text/html'}}).then(function(){return request(site+'/api/login',{method:'POST',cookies:true,headers:{Cookie:cookies()},body:{name:name,password:password}});}).then(function(r){
@@ -147,6 +150,7 @@ function create(options){
   }
   function disconnect(){options.saveConfig({filmixWebAccessToken:'',filmixWebRefreshToken:''});cache={};latestCache={};grants={};return {ok:true};}
   function authStart(){throw new Error('Для Filmix TV используйте вход по логину и паролю в настройках');}
-  return {latest:latest,search:search,details:details,post:post,profile:profile,poster:poster,grant:grant,stream:stream,login:login,authStart:authStart,authCheck:profile,disconnect:disconnect};
+  function clearPosters() { cache = {}; }
+  return {latest:latest,search:search,details:details,post:post,profile:profile,clearPosters:clearPosters,posterSource:posterSource,grant:grant,stream:stream,login:login,authStart:authStart,authCheck:profile,disconnect:disconnect};
 }
 module.exports={create:create,playerData:playerData};

@@ -4,6 +4,7 @@ import { useViewModel, withViewModel } from 'mobx-view-model-solid';
 import { LatestVM } from '../model';
 import { Portal } from 'solid-js/web';
 import { InfiniteScroll } from '../../../app/ui/infinite-scroll';
+import { PosterImage } from '../../../app/ui/poster-image';
 import { WatchlistButton } from '../../../app/ui/watchlist-button';
 import type { LatestItem } from '../../../globals/latest';
 
@@ -135,20 +136,10 @@ export const Latest = withViewModel(LatestVM, () => {
                             <span class="poster-fallback">
                               {item().title.slice(0, 1)}
                             </span>
-                            <Show
-                              when={model.details?.poster || item().poster}
-                              keyed
-                            >
-                              {(poster) => (
-                                <img
-                                  src={poster}
-                                  alt={'Постер: ' + item().title}
-                                  onError={(event) => {
-                                    event.currentTarget.style.display = 'none';
-                                  }}
-                                />
-                              )}
-                            </Show>
+                            <PosterImage
+                              src={model.details?.poster || item().poster}
+                              alt={'Постер: ' + item().title}
+                            />
                           </div>
                           <div class="latest-preview-body">
                             <span class="eyebrow">

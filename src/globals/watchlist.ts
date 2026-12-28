@@ -1,5 +1,6 @@
 import { action, computed, makeObservable, observable } from 'mobx';
 import type { CatalogItem } from './catalog';
+import { posterSource } from '../shared/lib/poster';
 
 export type WatchlistFilter = 'all' | CatalogItem['type'];
 export type WatchlistSort = 'added' | 'title' | 'year';
@@ -29,7 +30,6 @@ function snapshot(value: unknown): CatalogItem | null {
     /^filmix:[1-9]\d{0,9}$/.test(id) && Number(id.slice(7)) <= 2147483647;
   if (!filmix && (id.startsWith('filmix:') || item.provider === 'filmix'))
     return null;
-  const poster = text(item.poster, 1024);
   return {
     id,
     title,
@@ -37,11 +37,9 @@ function snapshot(value: unknown): CatalogItem | null {
     provider: filmix ? 'filmix' : text(item.provider, 60),
     year: text(item.year, 16),
     rating: text(item.rating, 12),
-    poster: /^\/(?:[\w-]+-)?poster\?|^\/mock\/poster\//.test(poster)
-      ? poster
-      : filmix
-        ? '/filmix-poster?id=' + id.slice(7)
-        : '',
+    poster:
+      posterSource(item.poster) ||
+      (filmix ? '/filmix-poster?id=' + id.slice(7) : ''),
     originalTitle: text(item.originalTitle, 500),
     searchTitle: text(item.searchTitle, 500),
     metadata: text(item.metadata, 500),

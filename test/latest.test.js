@@ -50,16 +50,55 @@ test('Filmix preview loads without playable files, strips markup and secrets and
   }finally{upstream.closeAllConnections();await new Promise(r=>upstream.close(r));}
 });
 
-test('Filmix posters follow CDN redirects and return only image data',async()=>{
-  let port;
-  const upstream=http.createServer((req,res)=>{
-    if(req.url.startsWith('/post/10')){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({id:10,title:'Movie',poster:'http://posters.example:'+port+'/old.jpg'}));}
-    if(req.url==='/old.jpg'){res.writeHead(301,{Location:'/new.jpg'});return res.end();}
-    if(req.url==='/new.jpg'){res.writeHead(200,{'Content-Type':'image/jpeg'});return res.end(Buffer.from([255,216,255,217]));}
+test('Filmix uses the catalog thumbnail, follows its ID-bound redirect and sends no credentials to the CDN', async t => {
+  const {jpeg} = require('./helpers/posters');
+  const base = '/posters/1221/thumbs/w220/title_10';
+  const visits = [], poster = 'http://thumbs.filmixapp.cyou' + base + '_0.jpg';
+  const upstream = http.createServer((req,res) => {
+    visits.push(req.url.split('?')[0]);
+    if (req.url.startsWith('/catalog?')) {
+      res.setHeader('Content-Type','application/json');
+      return res.end(JSON.stringify([{id:10,title:'Movie',poster}]));
+    }
+    assert.equal(req.headers.authorization, undefined);
+    assert.equal(req.headers.cookie, undefined);
+    assert.equal(req.url.includes('private'), false);
+    if (req.url === base + '_0.jpg') {
+      res.writeHead(301, {Location:base + '.jpg'});
+      return res.end();
+    }
+    if (req.url === base + '.jpg') {
+      res.writeHead(200, {'Content-Type':'image/jpeg'});
+      return res.end(jpeg);
+    }
     res.writeHead(404);res.end();
-  });await new Promise(r=>upstream.listen(0,'127.0.0.1',r));port=upstream.address().port;
-  const adapter=filmix.create({getConfig:()=>({filmixApiUrl:'http://127.0.0.1:'+port,filmixDeviceId:'0123456789abcdef'}),saveConfig(){},lookup:(host,opts,done)=>opts.all?done(null,[{address:'127.0.0.1',family:4}]):done(null,'127.0.0.1',4)});
-  const proxy=http.createServer((req,res)=>adapter.poster(req,res,10));await new Promise(r=>proxy.listen(0,'127.0.0.1',r));
-  try{const response=await fetch('http://127.0.0.1:'+proxy.address().port);assert.equal(response.status,200);assert.equal(response.headers.get('content-type'),'image/jpeg');assert.deepEqual(Buffer.from(await response.arrayBuffer()),Buffer.from([255,216,255,217]));}
-  finally{proxy.closeAllConnections();upstream.closeAllConnections();await Promise.all([new Promise(r=>proxy.close(r)),new Promise(r=>upstream.close(r))]);}
+  });
+  await new Promise(r=>upstream.listen(0,'127.0.0.1',r));
+  const port = upstream.address().port, get = http.get;
+  t.mock.method(http,'get',(options,cb) => {
+    if (options.hostname === 'thumbs.filmixapp.cyou') {
+      assert.equal(options.lookup,filmix.publicLookup);
+      return get({hostname:'127.0.0.1',port,path:options.path,headers:options.headers},cb);
+    }
+    assert.equal(options.hostname, '127.0.0.1');
+    return get(options,cb);
+  });
+  const config = {filmixApiUrl:'http://127.0.0.1:'+port,filmixDeviceId:'0123456789abcdef',filmixToken:'private'};
+  const adapter = filmix.create({getConfig:()=>config,saveConfig(){}});
+  const posters = require('../server/posters').create({filmix:adapter});
+  const proxy = http.createServer((req,res)=>posters.serve(req,res,'/filmix-poster',{id:'10'}));
+  await new Promise(r=>proxy.listen(0,'127.0.0.1',r));
+  try {
+    const page = await adapter.latest(1);
+    assert.equal(JSON.stringify(page).includes('thumbs.'),false);
+    const response = await fetch('http://127.0.0.1:'+proxy.address().port);
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('content-type'),'image/jpeg');
+    assert.match(response.headers.get('cache-control'),/private, no-store/);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),jpeg);
+    assert.deepEqual(visits, ['/catalog', base + '_0.jpg', base + '.jpg']);
+  } finally {
+    proxy.closeAllConnections(); upstream.closeAllConnections();
+    await Promise.all([new Promise(r=>proxy.close(r)),new Promise(r=>upstream.close(r))]);
+  }
 });
