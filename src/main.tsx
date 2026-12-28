@@ -9,6 +9,5 @@ import { render } from 'solid-js/web';
 import { App } from './app';
 import { installWheelScroll } from './app/navigation/wheel';
 
-// JSX here would make the xmob plugin load before the webOS polyfills.
-render(App, document.getElementById('app')!);
+render(() => <App />, document.getElementById('app')!);
 installWheelScroll();

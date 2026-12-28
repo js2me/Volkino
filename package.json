@@ -27,7 +27,7 @@
   "license": "MIT",
   "dependencies": {
     "@xmob/core": "^0.1.6",
-    "@xmob/solid": "^0.1.4",
+    "@xmob/solid": "^0.1.5",
     "core-js": "^3.51.0",
     "mobx": "^6.16.1",
     "mobx-solid": "^0.3.1",
@@ -38,7 +38,7 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.4",
     "@playwright/test": "^1.64.1",
-    "@xmob/vite-plugin": "^0.1.4",
+    "@xmob/vite-plugin": "^0.1.5",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",
     "vite-plugin-solid": "^2.11.15"
