@@ -49,7 +49,7 @@ test('the packaged UI can load its embedded fonts for Russian titles and episode
   expect(loaded).toEqual([true, true]);
 });
 
-test('MobX updates filters, applies on OK, resets type-specific genre and appends on scroll', async ({ page }) => {
+test('catalog applies filters on OK, resets type-specific genre and appends on scroll', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await openCatalog(page);
@@ -126,33 +126,33 @@ test('failed requests can retry; an unmounted or superseded request cannot overw
   await expect(page.locator('#catalog-results')).toHaveCount(0);
 });
 
-test('bundle supplies APIs absent in Chromium 68 and disposes xmob reactions between visits', async ({ page }) => {
+test('repeated catalog visits with Chromium 68 polyfills do not duplicate page requests', async ({ page }) => {
   const errors = [];
+  const pages = [];
   page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/catalog/browse') pages.push(url.searchParams.get('page'));
+  });
   await page.addInitScript(() => {
     delete window.globalThis;
     delete window.structuredClone;
     delete window.queueMicrotask;
     delete Object.hasOwn;
-    // Make xmob's per-runtime WeakMap iterable so the test can inspect the Solid bridge.
-    window[Symbol.for('@xmob/solid/v1')] = new Map();
   });
   await openCatalog(page);
-  const reactions = () => page.evaluate(() => {
-    const [bridge] = window[Symbol.for('@xmob/solid/v1')].values();
-    return bridge.reactions.size;
-  });
-  const mounted = await reactions();
-  expect(mounted).toBeGreaterThan(0);
-  await page.locator('[data-view="search"]').click();
-  const persistent = await reactions();
-  expect(persistent).toBeLessThan(mounted);
+  const cards = page.getByRole('button', { name: /^Фильм \d+/ });
   for (let i = 0; i < 3; i++) {
-    await page.locator('[data-view="search"]').click();
-    expect(await reactions()).toBe(persistent);
-    await page.locator('#nav-catalog').click();
-    await expect(page.locator('.poster-card')).toHaveCount(36);
-    expect(await reactions()).toBe(mounted);
+    await page.getByRole('button', { name: 'Поиск', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Название фильма или сериала' })).toBeVisible();
+    await expect(cards).toHaveCount(0);
+    await page.getByRole('button', { name: 'Каталог', exact: true }).click();
+    await expect(cards).toHaveCount(items.length);
   }
+  expect(pages).toEqual(['1']);
+  await cards.last().scrollIntoViewIfNeeded();
+  await expect(cards).toHaveCount(items.length * 2);
+  await expect(page.getByText('Всё загружено')).toBeVisible();
+  expect(pages).toEqual(['1', '2']);
   expect(errors).toEqual([]);
 });
