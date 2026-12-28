@@ -13,14 +13,21 @@
   padding: 12px 18px;
   font-size: 18px;
 }
-.title-info-toggle {
+.title-info-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 0 -12px -14px;
+}
+.title-info-actions .btn {
   display: inline-flex;
   align-items: center;
+  max-width: calc(100% - 14px);
+  margin: 0 0 12px 14px;
 }
-.title-info-toggle svg {
+.title-info-actions svg {
   flex-shrink: 0;
 }
-.title-info-toggle svg:first-child {
+.title-info-actions svg:first-child {
   margin-right: 10px;
   color: var(--color-accent);
 }

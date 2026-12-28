@@ -34,6 +34,7 @@ var catalog=catalogModule.create({cacheFile:path.join(path.dirname(CONFIG),'cata
 var filmix=filmixModule.create({getConfig:function(){return config;},saveConfig:saveConfig});
 var posters = require('./posters').create({directory:path.join(path.dirname(CONFIG), 'poster-cache'), filmix:filmix});
 var titleInfo = require('./title-info').create({filmix:filmix});
+var titleComments = require('./title-comments').create({filmix:filmix});
 var onlinePublic = require('./online-public').create();
 var libraries = require('./media-library').create({
   getAccounts:function () { return config.mediaAccounts || {}; },
@@ -285,6 +286,7 @@ var server = http.createServer(function (req, res) {
       return null;
     }
     if (route === '/api/title-info' && req.method === 'GET') return titleInfo.lookup(q);
+    if (route === '/api/title-comments' && req.method === 'GET') return titleComments.lookup(q);
     if (route === '/api/catalog/sources' && req.method === 'GET') return {sources:catalogBrowse.sources()};
     if (route === '/api/catalog/browse' && req.method === 'GET') return catalogBrowse.browse(q.provider||config.catalogBrowseProvider,q);
     if (route === '/api/catalog/home' && req.method === 'GET') {var provider=config.catalogProvider;return provider==='vilkadb'?catalog.home():catalog.externalHome(provider,function(){return provider==='filmix'?catalogFilmix.home(filmix):providers.home(provider);});}

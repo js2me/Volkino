@@ -91,3 +91,28 @@ module.exports.originals = async function originals(ids, type, get) {
       title: value(row, 'original'), director: value(row, 'director') };
   });
 };
+
+// The title itself (especially a private library title) never goes into SPARQL.
+// Require an exact, unique work of the right type for the review permalink.
+module.exports.links = async function links(c, get) {
+  const tv = c.type === 'tv';
+  const property = tv ? 'P4983' : 'P4947';
+  const id = /^[1-9]\d{0,11}$/.test(c.tmdb) ? property + ' "' + c.tmdb + '"'
+    : /^tt\d{1,12}$/.test(c.imdb) ? 'P345 "' + c.imdb + '"' : '';
+  if (!id) return null;
+  const rows = await queryRows([
+    'SELECT DISTINCT ?work ?tmdb ?imdb ?kino WHERE {',
+    '?work wdt:' + id + '; wdt:' + property + ' ?tmdb .',
+    'FILTER NOT EXISTS { ?work wdt:' + (tv ? 'P4947' : 'P4983') + ' ?other }',
+    'OPTIONAL { ?work wdt:P345 ?imdb }',
+    'OPTIONAL { ?work wdt:P8847 ?kino }',
+    '} LIMIT 2',
+  ].join(' '), get);
+  if (rows.length !== 1 || !rows[0] || !value(rows[0], 'work')) return null;
+  const tmdb = value(rows[0], 'tmdb'), imdb = value(rows[0], 'imdb'), kino = value(rows[0], 'kino');
+  if (!/^[1-9]\d{0,11}$/.test(tmdb) || (c.tmdb && tmdb !== c.tmdb) || (c.imdb && imdb !== c.imdb)) return null;
+  return {
+    tmdb: tmdb, imdb: /^tt\d{1,12}$/.test(imdb) ? imdb : '',
+    kinorium: /^[1-9]\d{0,9}$/.test(kino) ? kino : '',
+  };
+};

@@ -70,7 +70,7 @@ export function createMockMiddleware() {
       await new Promise(resolve => setTimeout(resolve, scenario === 'slow' ? 1800 : 120));
       const body = req.method === 'POST' ? await readBody(req) : {};
       const empty = scenario === 'empty';
-      if (scenario === 'error' && (/\/catalog\/|\/search$|\/filmix\/post$/.test(route) || route === '/api/latest' || route === '/api/title-info')) {
+      if (scenario === 'error' && (/\/catalog\/|\/search$|\/filmix\/post$/.test(route) || route === '/api/latest' || route === '/api/title-info' || route === '/api/title-comments')) {
         return json(res, { error: 'Демонстрационная ошибка сервиса. Измените ?mock=error на ?mock=normal.' }, 503);
       }
       switch (route) {
@@ -134,6 +134,33 @@ export function createMockMiddleware() {
                 season: library ? file.season : undefined,qualities:library ? undefined : file.qualities}))});
         }
         case '/api/online/play': return json(res,{url:'/mock/video.mp4'});
+        case '/api/title-comments': {
+          const source = url.searchParams.get('source');
+          if (empty) return json(res, { items: [], unavailable: false });
+          if (source === 'cub') return json(res, {
+            items: [
+              { id: '1', author: 'Михаил', date: '2026-11-23', text: 'Отличная работа оператора. Панорамы побережья хочется рассматривать как фотографии.', spoiler: false, likes: 26 },
+              { id: '2', author: 'Оля', date: '2026-11-16', text: 'В начале на стене висит карта с маршрутом экспедиции. В финале она помогла героям найти дорогу домой.', spoiler: true, likes: 7 },
+              { id: '3', author: 'Антон', date: '2026-11-14', text: 'Редкий случай, когда я досмотрел титры до конца ради музыки.', spoiler: false, likes: 14 },
+            ], unavailable: false,
+          });
+          if (source === 'kinorium') return json(res, {
+            items: [{ id: '4', author: 'Маша', date: '2026-11-20', text: 'Тихая история о том, как важно вовремя написать близким.', spoiler: true, rating: 8 }],
+            origin: 'ru.kinorium.com/116780/', unavailable: false,
+          });
+          if (source === 'myshows' && url.searchParams.get('type') === 'tv') {
+            const season = Number(url.searchParams.get('season')) || 1;
+            const number = Number(url.searchParams.get('episode')) || 1;
+            const episodes = [1, 2].flatMap(season => [1, 2, 3].map(number => ({ season, number })));
+            return json(res, {
+              items: [
+                { id: '1', author: 'Денис', date: '2026-11-12', text: 'Сезон ' + season + ', серия ' + number + '. Отдельное спасибо за ночную съёмку на маяке!', spoiler: false, likes: 21 },
+                { id: '2', author: 'Лиза', date: '2026-11-13', text: 'Письмо лежало в той самой книге из первой сцены.', spoiler: true, likes: 5 },
+              ], episodes, current: { season, number }, origin: 'myshows.me/view/episode/19297/', unavailable: false,
+            });
+          }
+          return json(res, { error: 'Неизвестный источник' }, 400);
+        }
         case '/api/title-info': {
           const title = url.searchParams.get('title') || 'Демонстрационный фильм';
           const year = url.searchParams.get('year') || '2026';

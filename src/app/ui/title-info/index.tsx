@@ -1,5 +1,6 @@
 import { For, Show } from 'solid-js';
 import { withViewModel } from 'mobx-view-model-solid';
+import { TitleComments } from '../title-comments';
 import { TitleInfoVM } from './model';
 import './style.css';
 
@@ -11,7 +12,7 @@ export const TitleInfo = withViewModel(TitleInfoVM, ({ model }) => {
       ref={(element) => {
         model.root = element;
       }}
-      aria-label="Рейтинги и сведения"
+      aria-label="Рейтинги, сведения и комментарии"
       onKeyDown={(event) => {
         if (model.expanded && event.target === toggle && event.keyCode === 40) {
           const selected = event.currentTarget.querySelector<HTMLButtonElement>(
@@ -32,43 +33,53 @@ export const TitleInfo = withViewModel(TitleInfoVM, ({ model }) => {
         }
       }}
     >
-      <button
-        ref={toggle}
-        class="btn title-info-toggle"
-        aria-expanded={model.expanded}
-        aria-controls="title-info-panel"
-        onClick={model.toggle}
-      >
-        <svg
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          aria-hidden="true"
+      <div class="title-info-actions">
+        <button
+          ref={toggle}
+          class="btn title-info-toggle"
+          aria-expanded={model.expanded}
+          aria-controls="title-info-panel"
+          onClick={model.toggle}
         >
-          <path
-            d="m12 3 2.7 5.9 6.5.7-4.8 4.5 1.3 6.4L12 17.2l-5.7 3.3 1.3-6.4-4.8-4.5 6.5-.7Z"
-            stroke-linejoin="round"
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            aria-hidden="true"
+          >
+            <path
+              d="m12 3 2.7 5.9 6.5.7-4.8 4.5 1.3 6.4L12 17.2l-5.7 3.3 1.3-6.4-4.8-4.5 6.5-.7Z"
+              stroke-linejoin="round"
+            />
+          </svg>
+          {model.payload?.library &&
+          (model.payload.item?.id || model.payload.item?.year)
+            ? 'Рейтинги и сведения в интернете'
+            : 'Рейтинги и сведения'}
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path d={model.expanded ? 'm4 13 6-6 6 6' : 'm4 7 6 6 6-6'} />
+          </svg>
+        </button>
+        <Show when={model.item?.id || model.item?.year}>
+          <TitleComments
+            globals={model.globals}
+            query={model.query}
+            item={model.item!}
+            library={model.payload?.library}
           />
-        </svg>
-        {model.payload?.library &&
-        (model.payload.item?.id || model.payload.item?.year)
-          ? 'Рейтинги и сведения в интернете'
-          : 'Рейтинги и сведения'}
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 20 20"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          aria-hidden="true"
-        >
-          <path d={model.expanded ? 'm4 13 6-6 6 6' : 'm4 7 6 6 6-6'} />
-        </svg>
-      </button>
+        </Show>
+      </div>
       <Show when={model.expanded}>
         <div id="title-info-panel" aria-busy={model.loading}>
           <Show when={model.loading}>
