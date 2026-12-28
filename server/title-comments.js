@@ -89,41 +89,47 @@ function create(options) {
           return title.identify(card, get, options.filmix, timeout);
         });
       }
-      function links(card) {
-        return remember('links:' + [card.type, card.tmdb, card.imdb].join(':'), 3600000, function () {
-          return wikidata.links(card, get);
-        });
-      }
-
       const empty = { items: [], unavailable: false };
-      let card = c.tmdb || c.imdb ? c : await identify(c);
+      const card = c.tmdb || c.imdb ? c : await identify(c);
       if (!card) return empty;
+      const linkKey = 'links:' + [card.type, card.tmdb, card.imdb].join(':');
+      function links() {
+        return remember(linkKey, 3600000, function () { return wikidata.links(card, get); });
+      }
       if (source === 'kinorium') {
-        const ref = await links(card);
+        const ref = await links();
         if (!ref || !ref.kinorium) return empty;
         const origin = 'ru.kinorium.com/' + ref.kinorium + '/';
         const html = await get('https://' + origin);
         return { items: kinorium(html, ref.kinorium, card), unavailable: false, origin: origin };
       }
-      const needed = source === 'cub' ? 'tmdb' : 'imdb';
-      if (!card[needed]) {
-        // A direct catalog ID works even if a metadata provider is down.
-        // Cross-references are shared with the parallel Kinorium request.
-        let ref, offline;
-        try { ref = await links(card); } catch (error) { offline = error; }
-        if (ref && ref[needed]) card = Object.assign({}, card, ref);
-        else {
-          const match = await identify(card);
-          if (!match || !match[needed]) {
-            if (offline) throw offline;
-            return empty;
-          }
-          card = match;
+      async function reference(needed) {
+        if (card[needed]) return card;
+        // Share Kinorium's pending or cached cross-reference. When opening
+        // episodes after that request failed, try direct TMDB metadata first.
+        const saved = cache.get(linkKey);
+        const known = pending.has(linkKey) || (saved && saved.expires > now());
+        const order = needed === 'imdb' && !known ? [identify, links] : [links, identify];
+        let offline;
+        for (const lookup of order) {
+          try {
+            const ref = await lookup(card);
+            if (ref && ref[needed]) return Object.assign({}, card, ref);
+          } catch (error) { offline = error; }
         }
+        if (offline) throw offline;
+        return null;
       }
-      if (source === 'cub') return { items: await cub(card, get), unavailable: false };
-      const show = await remember('show:' + card.imdb + ':' + card.year, 900000, function () {
-        return myshows.series(card, get);
+      if (source === 'cub') {
+        const work = await reference('tmdb');
+        return work ? { items: await cub(work, get), unavailable: false } : empty;
+      }
+      // Cache by the original verified identity, before translating it to
+      // IMDb. Switching episodes must not repeat a failed Wikidata lookup.
+      const key = 'show:' + [card.tmdb, card.imdb, card.year].join(':');
+      const show = await remember(key, 900000, async function () {
+        const work = await reference('imdb');
+        return work ? myshows.series(work, get) : null;
       });
       return show ? await myshows.discussion(show, episode, get) : empty;
     } finally {

@@ -328,8 +328,16 @@ test('a failed Wikidata request does not prevent a verified direct Cinemeta or C
     throw new Error('Unexpected query');
   } });
   assert.equal((await api.lookup({ ...movie, key: 'imdb:tt0133093' })).items.length, 1);
-  assert.equal((await api.lookup({ ...tv, key: 'tmdb:tv:1396' })).items.length, 2);
+  const series = { ...tv, key: 'tmdb:tv:1396' };
+  assert.deepEqual(await api.lookup({ ...series, source: 'kinorium' }), offline);
+  const before = calls.length;
+  assert.equal((await api.lookup(series)).items.length, 2);
+  assert.ok(calls.slice(before).every(url => !url.includes('query.wikidata.org')));
   assert.equal(calls.length, 8);
+  const next = await api.lookup({ ...series, season: '2', episode: '4' });
+  assert.deepEqual(next.current, { season: 2, number: 4 });
+  assert.deepEqual(calls.slice(8), [showsUrl]);
+  assert.equal(records.at(-1).method, 'shows.EpisodeComments');
 });
 
 test('a name-only lookup retains its search terms after a partial Cinemeta result and requires the exact IMDb ID', async () => {
