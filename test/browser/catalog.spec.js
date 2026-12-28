@@ -126,7 +126,7 @@ test('failed requests can retry; an unmounted or superseded request cannot overw
   await expect(page.locator('#catalog-results')).toHaveCount(0);
 });
 
-test('bundle supplies APIs absent in Chromium 68 and disposes MobX reactions between visits', async ({ page }) => {
+test('bundle supplies APIs absent in Chromium 68 and disposes xmob reactions between visits', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => {
@@ -134,9 +134,14 @@ test('bundle supplies APIs absent in Chromium 68 and disposes MobX reactions bet
     delete window.structuredClone;
     delete window.queueMicrotask;
     delete Object.hasOwn;
+    // Make xmob's per-runtime WeakMap iterable so the test can inspect the Solid bridge.
+    window[Symbol.for('@xmob/solid/v1')] = new Map();
   });
   await openCatalog(page);
-  const reactions = () => page.evaluate(() => window[Symbol.for('mobx-solid')].reactions.size);
+  const reactions = () => page.evaluate(() => {
+    const [bridge] = window[Symbol.for('@xmob/solid/v1')].values();
+    return bridge.reactions.size;
+  });
   const mounted = await reactions();
   expect(mounted).toBeGreaterThan(0);
   await page.locator('[data-view="search"]').click();

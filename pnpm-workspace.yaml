@@ -1,2 +1,6 @@
 allowBuilds:
   core-js: set this to true or false
+minimumReleaseAgeExclude:
+  - '@xmob/core@0.1.6'
+  - '@xmob/solid@0.1.4'
+  - '@xmob/vite-plugin@0.1.4'
