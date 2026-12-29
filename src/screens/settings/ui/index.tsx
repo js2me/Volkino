@@ -179,7 +179,8 @@ export const Settings = withViewModel(SettingsVM, ({ model }) => {
         >
           <For
             each={[
-              ['vilkadb', 'VilkaDB — как в ForkPlayer'],
+              ['vilkadb', 'VilkaDB + Rutor'],
+              ['vilka-only', 'Только VilkaDB'],
               ['torrserver', 'Rutor — индекс TorrServer'],
               ['torznab', 'Torznab — индексаторы TorrServer'],
               ['jacred', 'Jacred — внешний агрегатор'],
@@ -204,9 +205,11 @@ export const Settings = withViewModel(SettingsVM, ({ model }) => {
         )}
       </div>
       <p class="muted">
-        Torznab настраивается на стороне TorrServer: добавьте туда адреса
-        Jackett / Prowlarr. Если у раздачи нет сидов, начало просмотра может
-        занять много времени.
+        {model.draft.searchProvider === 'vilkadb'
+          ? 'Ищем сразу в VilkaDB и в индексе Rutor, если он включён в TorrServer. Одинаковые раздачи показываем один раз.'
+          : model.draft.searchProvider === 'torznab'
+            ? 'Добавьте адреса Jackett или Prowlarr в настройках Torznab на TorrServer.'
+            : 'Если у раздачи нет сидов, начало просмотра может занять много времени.'}
       </p>
       <div class="settings-actions">
         <button class="btn primary" onClick={() => model.save()}>

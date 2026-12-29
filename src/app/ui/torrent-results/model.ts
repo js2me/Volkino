@@ -1,7 +1,26 @@
-import { action, computed, makeObservable, observable } from 'mobx';
+import {
+  action,
+  computed,
+  makeObservable,
+  observable,
+  runInAction,
+} from 'mobx';
 import type { ViewModelParams } from 'mobx-view-model';
 import { VM } from '../../../shared/lib/mobx';
 import type { SearchResult } from '../../../shared/types/screens';
+
+interface ReleasePage {
+  results: SearchResult[];
+  hint?: string;
+  notice?: string;
+  pending?: boolean;
+  unavailable?: boolean;
+}
+
+function releaseId(row: SearchResult) {
+  const hash = row.magnet?.match(/[?&]xt=urn:btih:([a-z0-9]+)/i);
+  return hash ? hash[1].toLowerCase() : row.magnet;
+}
 
 const qualities = [
   { value: '2160', label: '4K · 2160p' },
@@ -30,17 +49,145 @@ export function qualityOf(result: SearchResult) {
 /** Search and details share a result list. Its filters live as long as the response. */
 export abstract class TorrentResultsVM extends VM {
   results: SearchResult[];
+  private searchRevision = 0;
 
   constructor(params: ViewModelParams) {
     super(params);
     this.results = this.globals.state.results;
     makeObservable(this, {
       results: observable.ref,
+      status: computed,
+      pending: computed,
+      error: computed,
+      notice: computed,
+      refresh: action.bound,
       availableQualities: computed,
       sorted: computed,
       setSort: action,
       setFilters: action,
     });
+  }
+
+  get status() {
+    return this.globals.state.searchStatus?.text || '';
+  }
+  get error() {
+    return !!this.globals.state.searchStatus?.error;
+  }
+  get pending() {
+    return !!this.globals.state.searchStatus?.pending;
+  }
+  get notice() {
+    return this.globals.state.searchStatus?.notice || '';
+  }
+
+  refresh() {
+    const route = this.globals.state.searchStatus?.route;
+    if (route && !this.pending) this.loadReleases(route, { refresh: true });
+  }
+
+  private resultFocus() {
+    const active = document.activeElement;
+    const list = this.root?.querySelector('#search-results');
+    if (!active || !list?.contains(active)) return;
+    const index = active.classList.contains('torrent')
+      ? Array.from(list.querySelectorAll('.torrent')).indexOf(active)
+      : -1;
+    const row = this.sorted[index];
+    return { active, key: row ? releaseId(row) : '' };
+  }
+
+  protected loadReleases(
+    route: string,
+    options: {
+      refresh?: boolean;
+      resetFilters?: boolean;
+      onFirst?: () => void;
+    } = {},
+  ) {
+    const revision = ++this.searchRevision;
+    const origin = document.activeElement;
+    // Catalog metadata can refine a query while a preview row is focused.
+    const before = this.resultFocus();
+    const session = this.globals.state;
+    const previous = session.searchStatus;
+    const same = previous?.route === route;
+    const resume = same && previous.pending && !options.refresh;
+    if (!same) this.results = [];
+    session.results = this.results;
+    session.searchStatus = {
+      ...(options.resetFilters ? {} : previous),
+      route,
+      pending: true,
+      error: false,
+      text: 'Ищем раздачи…',
+      notice: this.results.length ? 'Обновляем список…' : '',
+    };
+    const request = (wait: boolean) => {
+      const suffix = wait
+        ? '&wait=1'
+        : '&preview=1' + (options.refresh ? '&refresh=1' : '');
+      this.globals.api<ReleasePage>(route + suffix, null, (error, data) => {
+        if (revision !== this.searchRevision || this.unmountSignal.aborted)
+          return;
+        runInAction(() => {
+          const active = document.activeElement;
+          const focus = active === document.body ? before : this.resultFocus();
+          const valid = !error && Array.isArray(data?.results);
+          const pending = valid && !!data.pending && !wait;
+          const failed = !valid || !!data.unavailable;
+          if (valid && (!failed || data.results.length))
+            this.results = data.results;
+          const kept = failed && this.results.length > 0;
+          const message = valid ? data.hint : error?.message;
+          const fallback = 'Поиск раздач временно недоступен.';
+          const text = failed
+            ? message && !/HTTP|[<>]|https?:\/\//i.test(message)
+              ? message
+              : fallback
+            : data.hint || 'Раздачи не найдены.';
+          session.results = this.results;
+          session.searchStatus = {
+            ...session.searchStatus,
+            route,
+            pending,
+            error: failed && !kept,
+            text,
+            notice: kept
+              ? 'Не удалось обновить список. Оставлены предыдущие результаты.'
+              : data?.notice,
+          };
+          if (focus) {
+            this.afterRender((root) => {
+              if (
+                document.activeElement !== document.body &&
+                (document.activeElement !== focus.active ||
+                  (!focus.key &&
+                    !focus.active.classList.contains('release-refresh')))
+              )
+                return;
+              const rows = root.querySelectorAll<HTMLButtonElement>(
+                '#search-results .torrent',
+              );
+              const selected = focus.key
+                ? this.sorted.findIndex((row) => releaseId(row) === focus.key)
+                : -1;
+              (
+                rows[selected] ||
+                rows[0] ||
+                root.querySelector<HTMLElement>(
+                  '#torrent-quality, .release-status button, #search-results > button',
+                ) ||
+                root.querySelector<HTMLElement>('#query')
+              )?.focus();
+            });
+          } else if (!wait && (active === origin || active === document.body))
+            options.onFirst?.();
+          if (pending) request(true);
+        });
+      });
+    };
+    request(!!resume && !!this.results.length);
   }
 
   get sort() {

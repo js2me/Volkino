@@ -10,12 +10,21 @@ const events = require('node:events');
 const hash = '0123456789abcdef0123456789abcdef01234567';
 test('search, add, files, byte-range stream, secrets and API session work through a real mock upstream', async () => {
   let settings={EnableRutorSearch:true,CacheSize:123456};let seenRange='',seenAuth='';
+  let failures = 0, searches = 0;
   const upstream=http.createServer((req,res)=>{
     seenAuth=req.headers.authorization;let data='';req.on('data',c=>data+=c);req.on('end',()=>{
       res.setHeader('Content-Type','application/json');const input=data?JSON.parse(data):null;
       if(req.url==='/echo')return res.end('MatriX.test');
       if(req.url==='/settings'){if(input.action==='set'){settings=input.sets;return res.end();}return res.end(JSON.stringify(settings));}
-      if(req.url.startsWith('/search/'))return res.end(JSON.stringify([{Title:'Test Movie',Magnet:'magnet:?xt=urn:btih:'+hash,Seed:5}]));
+      if(req.url.startsWith('/search/')){
+        searches++;
+        if(failures>0){
+          failures--;
+          res.writeHead(502);
+          return res.end('upstream unavailable');
+        }
+        return res.end(JSON.stringify([{Title:'Test Movie',Magnet:'magnet:?xt=urn:btih:'+hash,Seed:5}]));
+      }
       if(req.url==='/torrents')return res.end(JSON.stringify({hash,title:'Test Movie',file_stats:[{id:2,path:'Test.mp4',length:100}]}));
       if(req.url.includes('&preload&stat'))return res.end(JSON.stringify({stat:3}));
       if(req.url.includes('&play')){seenRange=req.headers.range;res.writeHead(206,{'Content-Type':'video/mp4','Content-Range':'bytes 10-13/100','Content-Length':'4','Accept-Ranges':'bytes'});return res.end('DATA');}
@@ -45,13 +54,27 @@ test('search, add, files, byte-range stream, secrets and API session work throug
       assert.equal(invalid.status,400);assert.equal((await api('config')).audioFix,'night');
     }
     assert.equal((await api('health')).version,'MatriX.test');
+    failures = 1;
     assert.equal((await api('search?q=Test')).results[0].seeders,5);
+    assert.equal(searches,2);
+    failures = 2;
+    const stale = await api('search?q=Test&refresh=1');
+    assert.equal(stale.stale,true);
+    assert.equal(stale.results[0].seeders,5);
+    assert.equal(searches,4);
+    assert.doesNotMatch(JSON.stringify(stale),/upstream|502|private-password/);
     assert.equal((await api('add',{link:'magnet:?xt=urn:btih:'+hash})).hash,hash);
     assert.equal((await api('status?hash='+hash)).files[0].id,2);
     assert.equal((await api('preload',{hash,index:2})).stat,3);
     const stream=await fetch(base+'/stream?hash='+hash+'&index=2',{headers:{Range:'bytes=10-13'}});assert.equal(stream.status,206);assert.equal(stream.headers.get('content-range'),'bytes 10-13/100');assert.equal(await stream.text(),'DATA');assert.equal(seenRange,'bytes=10-13');assert.equal(seenAuth,'Basic '+Buffer.from('test:private-password').toString('base64'));
     settings.EnableRutorSearch=false;await api('enable-search',{});assert.equal(settings.EnableRutorSearch,true);assert.equal(settings.CacheSize,123456);
     await api('config',{torrserverUsername:'another'});const saved=JSON.parse(fs.readFileSync(cfg));assert.equal(saved.torrserverPassword,'private-password');assert.equal(saved.audioFix,'night');assert.equal(saved.seekStep,15);assert.equal(fs.statSync(cfg).mode&0o777,0o600);
+    failures = 2;
+    const isolated = await api('search?q=Test');
+    assert.equal(isolated.unavailable,true);
+    assert.deepEqual(isolated.results,[]);
+    assert.equal(seenAuth,'Basic '+Buffer.from('another:private-password').toString('base64'));
+    assert.equal((await api('config',{searchProvider:'vilka-only'})).searchProvider,'vilka-only');
     assert.equal((await fetch(base+'/server/index.js')).status,404);
     const rebound=await new Promise((resolve,reject)=>{http.get(base+'/api/session',{headers:{Host:'evil.example'}},res=>{res.resume();resolve(res.statusCode);}).on('error',reject);});assert.equal(rebound,403);
   }finally{child.kill();await events.once(child,'exit');upstream.closeAllConnections();await new Promise(r=>upstream.close(r));fs.rmSync(dir,{recursive:true});}

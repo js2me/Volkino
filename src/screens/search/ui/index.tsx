@@ -163,7 +163,7 @@ export const Search = withViewModel(SearchVM, () => {
       <Show when={!model.searched || !model.query.trim()}>
         <RecentQueries model={model} />
       </Show>
-      <div id="search-results" aria-busy={model.loading}>
+      <div id="search-results" aria-busy={model.pending}>
         <Show when={!model.searched}>
           <ScreenMessage
             title="Поиск раздач"
@@ -177,7 +177,7 @@ export const Search = withViewModel(SearchVM, () => {
         <Show when={model.searched && !model.results.length}>
           <p class={model.error ? 'error-text' : 'muted'}>{model.status}</p>
           <Show when={model.error}>
-            <button class="btn" onClick={() => model.search()}>
+            <button class="btn" onClick={model.refresh}>
               Повторить поиск
             </button>
           </Show>

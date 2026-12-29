@@ -27,6 +27,23 @@ test('series packs can contain later seasons; film and series identities remain 
  assert.equal(search.score({title:'Dark',year:2017,type:'movie'},c,false),0);
  assert.equal(search.score({title:'Тьма',year:2009},c,false),0);
 });
+test('season and episode notation distinguishes series releases from same-name films',()=>{
+ const tv={title:'Мост',type:'tv',year:2011};
+ for (const marker of ['1 сезон, 1-10 серия','2-й сезон','1-3 сезоны','01x01','02х04','S01E03','Season 1','2 из 10']) {
+  assert.ok(search.score({title:'Мост ('+marker+') (2013) WEB-DL'},tv,true),marker);
+  assert.equal(search.score({title:'Мост / '+marker+' (2011) WEB-DL'},{...tv,type:'movie'},true),0,marker);
+ }
+ assert.equal(search.score({title:'Мост (1959) BDRip'},tv,true),0);
+ assert.equal(search.score({title:'Мост (2019) BDRip'},tv,true),0);
+ assert.equal(search.score({title:'Мост S01 (2000) WEBRip'},tv,true),0);
+});
+test('numbers in titles and pixel dimensions are not release dates',()=>{
+ const film={title:'Бегущий по лезвию 2049',originalTitle:'Blade Runner 2049',type:'movie',year:2017};
+ assert.ok(search.score({title:'1917 BDRip'},{title:'1917',year:2019,type:'movie'},true));
+ assert.ok(search.score({title:'Бегущий по лезвию 2049 / Blade Runner 2049 WEBRip 1920 x 1080'},film,true));
+ assert.equal(search.score({title:'Blade Runner 2049 (2018) BDRip'},film,true),0);
+ assert.equal(search.score({title:'1917 (1917) BDRip'},{title:'1917',year:2019,type:'movie'},true),0);
+});
 test('normalization preserves sequel numbers and tolerates punctuation, case and ё',()=>{
  assert.ok(search.score({title:'Ёлки 2',year:2011},{title:'Елки 2',year:2011,type:'movie'},false));
  assert.equal(search.score({title:'Ёлки',year:2011},{title:'Елки 2',year:2011,type:'movie'},false),0);

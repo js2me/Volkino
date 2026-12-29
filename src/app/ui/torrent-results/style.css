@@ -47,6 +47,22 @@
   border-radius: 3px;
   margin-right: 0.55em;
 }
+.release-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--color-text-secondary);
+  font-size: 18px;
+  margin: 0 0 12px;
+}
+.release-notice span {
+  margin: 8px 18px 8px 0;
+}
+.release-notice .btn {
+  font-size: 17px;
+  min-height: 44px;
+  padding: 8px 16px;
+}
 @media (max-width: 1560px) {
   .torrent-tools {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr);

@@ -66,6 +66,8 @@ export interface AppSession {
     text: string;
     error?: boolean;
     pending?: boolean;
+    route?: string;
+    notice?: string;
     quality?: string;
     seeded?: boolean;
     selection?: { index: number; scroll: number };

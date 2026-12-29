@@ -21,32 +21,45 @@ function titles(c) {
     seen[key] = true; return true;
   });
 }
+var episodeTag = /(?:^| )(?:s\d{1,2}(?:e\d{1,3})?|\d{1,2}[xх]\d{1,3}|(?:сезон[а-я]*|сери[яий]*|seasons?) \d{1,4}|\d{1,4}(?: \d{1,4})? (?:из \d{1,4}|(?:й |я )?(?:сезон[а-я]*|сери[яий]*|seasons?)))(?: |$)/;
 function score(item, c, torrent) {
   var names = [item.originalTitle, item.title].filter(Boolean).map(normalize);
   var aliases = titles(c).map(normalize), best = 0;
+  var parts = torrent ? String(item.title || '').split(/[\/|]/).map(normalize) : [];
   names.forEach(function(name) {
     aliases.forEach(function(alias) {
       if (name === alias) best = Math.max(best, 100);
       // Release names carry years, translations and codec tags after the title.
       else if (torrent && (' ' + name + ' ').indexOf(' ' + alias + ' ') >= 0) {
         // A title buried in a different work's name is not a reliable match.
-        var raw = String(item.title || ''), parts = raw.split(/\s*\/\s*|\s*\|\s*/);
-        if (parts.some(function(part) {
-          var name = normalize(part);
+        if (parts.some(function(name) {
           if (name === alias) return true;
           if (name.indexOf(alias + ' ') !== 0) return false;
           var suffix = name.slice(alias.length + 1);
-          return /^(?:19\d{2}|20\d{2}|s\d{1,2}(?:e\d{1,3})?|сезон[а-я]*|сери[яий]*|фильм|web[ a-z]*|blu[ a-z]*|bdrip|brrip|dvdrip|hdtv|hdrip|remux|dvd[59]?|1080[pi]?|2160[pi]?|720p?|4k|hevc|x26[45]|h26[45]|avc|дб|д|пм|пд|лм|ло|ст|sub|rus|eng|d|p|l)(?: |$)/.test(suffix);
+          return suffix.search(episodeTag) === 0 ||
+            /^(?:19\d{2}|20\d{2}|сезон[а-я]*|сери[яий]*|фильм|web[ a-z]*|blu[ a-z]*|bdrip|brrip|dvdrip|hdtv|hdrip|remux|dvd[59]?|1080[pi]?|2160[pi]?|720p?|4k|hevc|x26[45]|h26[45]|avc|дб|д|пм|пд|лм|ло|ст|sub|rus|eng|d|p|l)(?: |$)/.test(suffix);
         })) best = Math.max(best, 80);
       }
     });
   });
   if (!best) return 0;
-  var years = torrent ? (String(item.title).match(/\b(?:19|20)\d{2}\b/g) || []).map(Number) : [Number(item.year)||0];
-  // Series packs can contain later seasons; the premiere year is not required.
-  if (c.year && (!torrent || c.type !== 'tv') && years.some(Boolean) && years.indexOf(c.year) < 0) return 0;
   if (item.type && item.type !== c.type) return 0;
-  if (c.type === 'movie' && torrent && /\bS\d{1,2}(?:E\d{1,3})?\b|сезон[а-я]*\s*\d|\d+\s*из\s*\d+/i.test(item.title)) return 0;
+  var years = [Number(item.year) || 0], episodes = false;
+  if (torrent) {
+    // Read years and episode markers outside the title ("1917", "Blade Runner 2049").
+    var metadata = parts.map(function (part) {
+      var prefix = aliases.reduce(function (longest, alias) {
+        return alias.length > longest && (part === alias || part.indexOf(alias + ' ') === 0) ? alias.length : longest;
+      }, 0);
+      return part.slice(prefix).trim();
+    }).join(' ').replace(/\b\d{3,4} *[xх] *\d{3,4}\b/g, ' ');
+    episodes = episodeTag.test(metadata);
+    if (c.type === 'movie' && episodes) return 0;
+    years = (metadata.match(/\b(?:19|20)\d{2}\b/g) || []).map(Number);
+  }
+  // A later season need not carry the premiere year. An unrelated film still must match.
+  if (c.year && years.some(Boolean) && years.indexOf(c.year) < 0 &&
+      !(c.type === 'tv' && episodes && years.some(function (year) { return year > c.year; }))) return 0;
   if (c.year && years.indexOf(c.year) >= 0) best += 20;
   return best;
 }

@@ -126,10 +126,15 @@ export const Details = withViewModel(DetailsVM, ({ model }) => {
                 {model.status ||
                   'Ничего не найдено. Попробуйте другое название.'}
               </p>
-              <Show when={model.error}>
+              <Show when={!model.pending}>
                 <button class="btn" onClick={() => model.runSearch(true)}>
                   Повторить поиск
                 </button>
+                <Show when={model.item?.title}>
+                  <button class="btn" onClick={() => model.searchByName()}>
+                    Искать по названию
+                  </button>
+                </Show>
               </Show>
             </div>
           </Show>

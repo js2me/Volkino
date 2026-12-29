@@ -79,6 +79,18 @@ export function TorrentResults(props: { model: TorrentResultsVM }) {
           </option>
         </select>
       </div>
+      <Show when={model.notice}>
+        <div class="release-notice">
+          <span role="status">{model.notice}</span>
+          <button
+            class="btn release-refresh"
+            aria-disabled={model.pending}
+            onClick={model.refresh}
+          >
+            {model.pending ? 'Поиск…' : 'Обновить раздачи'}
+          </button>
+        </div>
+      </Show>
       <Show when={!model.sorted.length}>
         <p class="muted" role="status">
           По этим фильтрам раздач нет. Выберите другое качество или сбросьте

@@ -84,24 +84,46 @@ function saveDownload(b) {
     return downloads.add(spec, identity);
   });
 }
-function request(base, endpoint, data, auth, timeout) {
+function request(base, endpoint, data, auth, timeout, absoluteTimeout) {
   return new Promise(function (resolve, reject) {
     if (!base) return reject(new Error('Сначала укажите адрес TorrServer в настройках'));
     var u = URL.parse(base + endpoint), body = data == null ? null : JSON.stringify(data), headers = { 'Accept': 'application/json' };
     if (body) { headers['Content-Type'] = 'application/json'; headers['Content-Length'] = Buffer.byteLength(body); }
     if (auth && auth.username) headers.Authorization = 'Basic ' + Buffer.from(auth.username + ':' + (auth.password || '')).toString('base64');
+    var timer, finished = false;
+    function fail(error) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      reject(error);
+      req.destroy();
+    }
     var req = (u.protocol === 'https:' ? https : http).request(Object.assign({}, u, { method: body ? 'POST' : 'GET', headers: headers }), function (res) {
+      res.on('error', fail);
+      res.on('aborted', function () { fail(new Error('Ответ сервера прерван')); });
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        var error = new Error('Сервер ответил HTTP ' + res.statusCode + (res.statusCode === 401 ? ': проверьте логин и пароль' : ''));
+        error.status = res.statusCode;
+        return fail(error);
+      }
       var chunks = [], length = 0;
-      res.on('data', function (c) { length += c.length; if (length > 12 * 1024 * 1024) { req.destroy(); reject(new Error('Ответ сервера слишком большой')); } else chunks.push(c); });
-      res.on('end', function () {
-        var text = Buffer.concat(chunks).toString();
-        if (res.statusCode < 200 || res.statusCode >= 300) return reject(new Error('Сервер ответил HTTP ' + res.statusCode + (res.statusCode === 401 ? ': проверьте логин и пароль' : '')));
-        resolve(text);
+      res.on('data', function (c) {
+        length += c.length;
+        if (length > 12 * 1024 * 1024) return fail(new Error('Ответ сервера слишком большой'));
+        chunks.push(c);
       });
-      res.on('error', reject);
+      res.on('end', function () {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        resolve(Buffer.concat(chunks).toString());
+      });
     });
-    req.setTimeout(timeout || 20000, function () { req.destroy(new Error('Сервер не ответил вовремя')); });
-    req.on('error', reject); if (body) req.write(body); req.end();
+    function timedOut() { fail(new Error('Сервер не ответил вовремя')); }
+    // Bound search even during DNS resolution and slow trickles of response data.
+    if (absoluteTimeout) timer = setTimeout(timedOut, timeout);
+    else req.setTimeout(timeout || 20000, timedOut);
+    req.on('error', fail); if (body) req.write(body); req.end();
   });
 }
 function ts(endpoint, data, timeout) { return request(tsBase(), endpoint, data, tsAuth(), timeout); }
@@ -151,7 +173,7 @@ function validateConfig(data) {
   next.torrserverUrl = core.validBase(next.torrserverUrl, true); next.jacredUrl = core.validBase(next.jacredUrl, true);
   next.filmixApiUrl=core.validBase(next.filmixApiUrl||filmixModule.defaultApi); next.filmixSiteUrl=core.validBase(next.filmixSiteUrl||filmixModule.defaultSite);
   if(next.filmixToken.length>512||next.filmixDeviceId&&!/^[a-f0-9]{16}$/.test(next.filmixDeviceId))throw new Error('Некорректные настройки Filmix');
-  if (['vilkadb','torrserver','torznab','jacred'].indexOf(next.searchProvider) < 0) throw new Error('Неизвестный источник поиска');
+  if (['vilkadb','vilka-only','torrserver','torznab','jacred'].indexOf(next.searchProvider) < 0) throw new Error('Неизвестный источник поиска');
   if ((data.catalogProvider!==undefined&&typeof data.catalogProvider!=='string')||['vilkadb','cub','filmix','cinemeta','yts'].indexOf(next.catalogProvider)<0) throw new Error('Неизвестный источник подборок');
   return next;
 }
@@ -163,30 +185,21 @@ function saveConfig(data,accounts) {
     .some(function (key) { return next[key] !== config[key]; });
   // Credentials stay in the helper config, outside the app's browser storage.
   fs.writeFileSync(CONFIG + '.tmp', JSON.stringify(next, null, 2), { mode: 384 }); fs.renameSync(CONFIG + '.tmp', CONFIG); config = next;
+  releaseSearch = null;
   if (clearFilmix) {
     catalog.clearHome('filmix');
     filmix.clearPosters();
     posters.clearPrivate();
   }
 }
-function search(query) {
-  query = query.trim(); if (query.length < 2 || query.length > 160) throw new Error('Введите от 2 до 160 символов');
-  if (config.searchProvider === 'vilkadb') {
-    return request('http://fxmlparsers.in.net', '/VilkaDB/?id=tmdb&torr_only=1&torr=' + encodeURIComponent(query)).then(JSON.parse).then(function (r) {
-      return { results: core.vilkaResults(r), provider: 'VilkaDB' };
-    });
-  }
-  if (config.searchProvider === 'jacred') {
-    if (!config.jacredUrl) throw new Error('Укажите адрес Jacred в настройках');
-    return request(config.jacredUrl, '/api/v1.0/torrents?search=' + encodeURIComponent(query) + (config.jacredApiKey ? '&apikey=' + encodeURIComponent(config.jacredApiKey) : '')).then(JSON.parse).then(function (r) { return { results: core.normalize(r.Results || r.results || r), provider: 'Jacred' }; });
-  }
-  return tsJSON('/settings', { action: 'get' }).then(function (s) {
-    var torznab = config.searchProvider === 'torznab';
-    if (!s[torznab ? 'EnableTorznabSearch' : 'EnableRutorSearch']) throw new Error(torznab ? 'Включите Torznab и добавьте индексаторы в настройках TorrServer' : 'Поиск Rutor выключен в TorrServer. Откройте настройки приложения и включите поиск.');
-    return ts((torznab ? '/torznab' : '') + '/search/?query=' + encodeURIComponent(query)).then(JSON.parse).then(function (r) {
-      return { results: core.normalize(r), provider: torznab ? 'Torznab' : 'Rutor', hint: !r.length ? 'Ничего не найдено. После первого включения Rutor дождитесь загрузки индекса и повторите поиск.' : '' };
-    });
+// A change of server, account or search mode must also isolate pending requests.
+var releaseSearch;
+function search(q) {
+  if (!releaseSearch) releaseSearch = require('./release-search').create({
+    config: config, base: tsBase(), auth: tsAuth(), request: request,
+    indexAvailable: function () { return config.torrserverMode !== 'local' || localTS.status().state === 'running'; }
   });
+  return releaseSearch(q);
 }
 function stream(req, res, q) {
   var endpoint = core.streamPath(q.hash, q.index, false), u = URL.parse(tsBase() + endpoint), headers = {};
@@ -291,8 +304,8 @@ var server = http.createServer(function (req, res) {
     if (route === '/api/catalog/browse' && req.method === 'GET') return catalogBrowse.browse(q.provider||config.catalogBrowseProvider,q);
     if (route === '/api/catalog/home' && req.method === 'GET') {var provider=config.catalogProvider;return provider==='vilkadb'?catalog.home():catalog.externalHome(provider,function(){return provider==='filmix'?catalogFilmix.home(filmix):providers.home(provider);});}
     if (route === '/api/catalog/item' && req.method === 'GET') {var key=String(q.key||'');return /^filmix:/.test(key)?catalogFilmix.details(filmix,key):catalog.item(key);}
-    if (route === '/api/search' && req.method === 'GET') return titleSearch.context(q) ? titleSearch.find(titleSearch.context(q),search,true) : search(String(q.q || ''));
-    if (route === '/api/enable-search' && req.method === 'POST') return tsJSON('/settings', { action: 'get' }).then(function (s) { if (s.EnableRutorSearch) return { ok: true }; s.EnableRutorSearch = true; return ts('/settings', { action: 'set', sets: s }).then(function () { return { ok: true, message: 'Поиск включён. Первая загрузка индекса может занять несколько минут.' }; }); });
+    if (route === '/api/search' && req.method === 'GET') return search(q);
+    if (route === '/api/enable-search' && req.method === 'POST') return tsJSON('/settings', { action: 'get' }).then(function (s) { releaseSearch = null; if (s.EnableRutorSearch) return { ok: true }; s.EnableRutorSearch = true; return ts('/settings', { action: 'set', sets: s }).then(function () { return { ok: true, message: 'Поиск включён. Первая загрузка индекса может занять несколько минут.' }; }); });
     if (route === '/api/torrents' && req.method === 'GET') return tsJSON('/torrents', { action: 'list' });
     if (route === '/api/add' && req.method === 'POST') return body(req).then(function (b) { return tsJSON('/torrents', { action: 'add', link: core.torrentLink(b.link), title: String(b.title || '').slice(0,500), save_to_db: true }); });
     if (route === '/api/status' && req.method === 'GET') return tsJSON('/torrents', { action: 'get', hash: core.hash(q.hash) }).then(function (s) { return { torrent: s, files: core.files(s) }; });

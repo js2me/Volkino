@@ -11,9 +11,6 @@ import type { SearchResult } from '../../../shared/types/screens';
 export class DetailsVM extends TorrentResultsVM {
   item: CatalogItem | null;
   loading = false;
-  status: string;
-  error: boolean;
-  private request = 0;
   constructor(params: ViewModelParams) {
     super(params);
     this.item = this.globals.detailItem;
@@ -21,14 +18,11 @@ export class DetailsVM extends TorrentResultsVM {
       this.globals.detailsNeedsLoad &&
       (!this.item?.provider ||
         ['filmix', 'vilkadb'].includes(this.item.provider));
-    this.status = this.globals.state.searchStatus?.text || '';
-    this.error = !!this.globals.state.searchStatus?.error;
     makeObservable(this, {
       item: observable.ref,
       loading: observable,
-      status: observable,
-      error: observable,
       runSearch: action.bound,
+      searchByName: action,
       openTorrent: action.bound,
       filmix: action.bound,
       back: action.bound,
@@ -88,32 +82,25 @@ export class DetailsVM extends TorrentResultsVM {
             titleSearchParams(item) !== titleSearchParams(this.item)
           ) {
             this.globals.state.query = query;
-            if (item.provider !== 'filmix') this.runSearch();
+            // Filmix stays opt-in. Refine a lookup the viewer already requested.
+            if (
+              item.provider !== 'filmix' ||
+              this.globals.state.searchStatus?.route
+            )
+              this.runSearch();
           }
         });
       },
     );
   }
   runSearch(fromButton = false) {
-    const request = ++this.request;
-    this.results = [];
-    this.status = 'Ищем раздачи…';
-    this.error = false;
-    this.saveResults(true);
-    this.globals.api<{ results: SearchResult[]; hint?: string }>(
+    this.loadReleases(
       'search?q=' +
         encodeURIComponent(this.globals.state.query) +
         (this.item ? titleSearchParams(this.item) : ''),
-      null,
-      (error, data) => {
-        if (this.unmountSignal.aborted || request !== this.request) return;
-        runInAction(() => {
-          this.results = error ? [] : data.results;
-          this.status = error
-            ? 'Поиск раздач временно недоступен.'
-            : data.hint || 'Раздачи не найдены.';
-          this.error = !!error;
-          this.saveResults();
+      {
+        refresh: fromButton,
+        onFirst: () => {
           if (fromButton)
             this.afterRender((root) => {
               if (document.activeElement !== document.body) return;
@@ -123,20 +110,22 @@ export class DetailsVM extends TorrentResultsVM {
                 ) || root.querySelector<HTMLElement>('.title-info-toggle')
               )?.focus();
             });
-        });
+        },
       },
     );
   }
-  private saveResults(pending = false) {
-    const { quality, seeded } = this.globals.state.searchStatus || {};
-    this.globals.state.results = this.results;
-    this.globals.state.searchStatus = {
-      text: this.status,
-      error: this.error,
-      pending,
-      quality,
-      seeded,
+  searchByName() {
+    if (!this.item) return;
+    const session = this.globals.state;
+    session.query = this.item.title;
+    session.results = [];
+    session.searchStatus = {
+      route: 'search?q=' + encodeURIComponent(session.query),
+      pending: true,
+      text: 'Ищем раздачи…',
     };
+    this.globals.searchFromDetail = false;
+    this.globals.change('search');
   }
   openTorrent(result: SearchResult, index: number) {
     this.globals.detailScroll = document.getElementById('main')?.scrollTop || 0;

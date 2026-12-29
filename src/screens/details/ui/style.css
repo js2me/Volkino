@@ -83,6 +83,10 @@
   flex-wrap: wrap;
 }
 
+.release-status .btn {
+  margin: 6px 14px 6px 0;
+}
+
 .release-status p {
   margin: 12px 20px 12px 0;
 }
