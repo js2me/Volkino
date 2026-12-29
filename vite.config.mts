@@ -1,11 +1,16 @@
 import { fileURLToPath } from 'node:url';
+import xmob from '@xmob/vite-plugin';
 import { defineConfig } from 'vite';
 import solid from 'vite-plugin-solid';
 import { mockAppPlugin } from './dev/vite-plugin.mjs';
 
 export default defineConfig(({ command }) => ({
   publicDir: false,
-  plugins: [solid({ solid: { delegateEvents: false } }), mockAppPlugin()],
+  plugins: [
+    xmob({ compat: ['mobx', 'mobx-solid'] }),
+    solid({ solid: { delegateEvents: false } }),
+    mockAppPlugin(),
+  ],
   server: { host: '127.0.0.1', port: 5173 },
   build: {
     outDir: 'app',
