@@ -9,11 +9,11 @@ importers:
   .:
     dependencies:
       '@xmob/core':
-        specifier: ^0.1.7
-        version: 0.1.7
+        specifier: ^0.1.8
+        version: 0.1.8
       '@xmob/solid':
-        specifier: ^0.1.5
-        version: 0.1.5(@xmob/core@0.1.7)(solid-js@1.9.18)
+        specifier: ^0.1.6
+        version: 0.1.6(@xmob/core@0.1.8)(solid-js@1.9.18)
       core-js:
         specifier: ^3.51.0
         version: 3.51.0
@@ -40,8 +40,8 @@ importers:
         specifier: ^1.64.1
         version: 1.64.1
       '@xmob/vite-plugin':
-        specifier: ^0.1.6
-        version: 0.1.6(@xmob/core@0.1.7)(vite@8.3.5)
+        specifier: ^0.1.7
+        version: 0.1.7(@xmob/core@0.1.8)(vite@8.3.5)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -499,20 +499,20 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@xmob/core@0.1.7':
-    resolution: {integrity: sha512-mzcfl0519AVJZ40hnreKOPsn0eVH2WFSi/5zeJ/2eipzHcksSotk37n3NTbpNNiTo6Xft/OgEvTGXejUsGIVbw==}
+  '@xmob/core@0.1.8':
+    resolution: {integrity: sha512-0DcwW6nlp+7/FF66JcPKLxf5gPQ+FiGACzuPrQ2+mGH/t4JRqVVaOj6/uAfmIzEGvhvoSrILcjRLp6bJp2nesA==}
     hasBin: true
 
-  '@xmob/solid@0.1.5':
-    resolution: {integrity: sha512-2nEiYl9f+xUkv5NIs1ezjSH0/la62hpNjkwNuSSfTKYZP3A5ibza16+e28KLAgE1S0KqEz/Oh57hzX582BBDBQ==}
+  '@xmob/solid@0.1.6':
+    resolution: {integrity: sha512-uKbYGZnSlJJatWaGrpc5D8yfOkEiR9jZk1+z/mWPWRr2iyMlD4GcUGyrqZEhYqk7FLP9sVKqwwEHe7o/pp2Vaw==}
     peerDependencies:
-      '@xmob/core': ^0.1.6
+      '@xmob/core': ^0.1.8
       solid-js: ^1.9.0
 
-  '@xmob/vite-plugin@0.1.6':
-    resolution: {integrity: sha512-WJjllHogJRILZHE6VJNs7C/E6KQEBoHeWgvbTbl1dMUsBlehEJLbPAtAj1zeG7bqsYtDfCvawZCWFoYOE4G1sQ==}
+  '@xmob/vite-plugin@0.1.7':
+    resolution: {integrity: sha512-zjKy4RJEit0ejDpXub15M+KBmFFCTQ2W6sW2xD8xKfNLHKhbfd3kwdPh6jWCCXOFGkm+lUAHALrtkXmDTYScZA==}
     peerDependencies:
-      '@xmob/core': ^0.1.7
+      '@xmob/core': ^0.1.8
       vite: ^6 || ^7 || ^8
 
   babel-plugin-jsx-dom-expressions@0.40.11:
@@ -1263,19 +1263,19 @@ snapshots:
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
 
-  '@xmob/core@0.1.7': {}
+  '@xmob/core@0.1.8': {}
 
-  '@xmob/solid@0.1.5(@xmob/core@0.1.7)(solid-js@1.9.18)':
+  '@xmob/solid@0.1.6(@xmob/core@0.1.8)(solid-js@1.9.18)':
     dependencies:
-      '@xmob/core': 0.1.7
+      '@xmob/core': 0.1.8
       solid-js: 1.9.18
 
-  '@xmob/vite-plugin@0.1.6(@xmob/core@0.1.7)(vite@8.3.5)':
+  '@xmob/vite-plugin@0.1.7(@xmob/core@0.1.8)(vite@8.3.5)':
     dependencies:
       '@babel/parser': 7.29.21
       '@babel/traverse': 7.29.20
       '@babel/types': 7.29.20
-      '@xmob/core': 0.1.7
+      '@xmob/core': 0.1.8
       magic-string: 0.30.21
       tinyglobby: 0.2.17
       vite: 8.3.5
