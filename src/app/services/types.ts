@@ -23,6 +23,7 @@ export interface Config {
   audioFix?: AudioFixMode;
   webosAudio?: boolean;
   webosSubtitles?: boolean;
+  webosVideoFit?: boolean;
   torrserverMode?: string;
   localCacheSize?: number;
   localPreloadCache?: number;

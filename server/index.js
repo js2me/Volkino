@@ -136,7 +136,8 @@ function body(req) {
   });
 }
 var subtitleText = require('./matroska-subtitles').create();
-var webosSubtitles = require('./webos-subtitles').create({textTracks:function(key){return subtitleText.tracks(key);}});
+var webosMedia = require('./webos-media').create();
+var webosSubtitles = require('./webos-subtitles').create({media:webosMedia,textTracks:function(key){return subtitleText.tracks(key);}});
 var webosAudio = require('./webos-audio').create({directory:path.dirname(CONFIG)});
 webosAudio.ready.catch(function(e){console.error('Cannot restore LG audio:',e.message);});
 function publicConfig() {
@@ -144,7 +145,7 @@ function publicConfig() {
   ['torrserverPassword','jacredApiKey','filmixToken','filmixDeviceId','filmixWebHash',
     'filmixWebAccessToken','filmixWebRefreshToken','mediaAccounts'].forEach(function (key) { delete out[key]; });
   out.libraries = libraries.status();
-  out.webosAudio=webosAudio.supported; out.webosSubtitles=webosSubtitles.supported;
+  out.webosAudio=webosAudio.supported; out.webosSubtitles=webosSubtitles.supported; out.webosVideoFit=webosMedia.supported;
   out.hasFilmixToken=config.filmixTransport==='web'?!!config.filmixWebAccessToken:!!config.filmixToken;
   out.hasPassword = !!config.torrserverPassword; out.hasApiKey = !!config.jacredApiKey;
   return out;
@@ -242,6 +243,7 @@ var server = http.createServer(function (req, res) {
     if (route === '/api/subtitle-cues' && req.method === 'GET') {core.streamPath(q.hash,q.index,false);var time=Number(q.time);if(!isFinite(time)||time<0)throw new Error('Некорректная позиция субтитров');return subtitleText.cues(String(q.hash).toLowerCase()+':'+Number(q.index),Number(q.track),time);}
     if (route === '/api/subtitles' && req.method === 'GET') return webosSubtitles.read(q.mediaId);
     if (route === '/api/subtitles' && req.method === 'POST') return body(req).then(function(b){return webosSubtitles.select(b.mediaId,b.index);});
+    if (route === '/api/video-fit' && req.method === 'POST') return body(req).then(webosMedia.setFit);
     if (route === '/api/audio-fix' && req.method === 'POST') return body(req).then(function(b){return webosAudio.set(b.mode,b.lease);});
     if (route === '/api/config' && req.method === 'GET') return publicConfig();
     if (route === '/api/config' && req.method === 'POST') return body(req).then(function (b) {

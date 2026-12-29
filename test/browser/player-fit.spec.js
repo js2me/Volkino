@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const webosMedia = require('../../server/webos-media');
 
 test.use({ baseURL: 'http://127.0.0.1:32200' });
 
@@ -21,6 +22,50 @@ async function expectCentered(page, zoom) {
   expect(-box.x).toBeCloseTo(box.x + box.width - width, 1);
   expect(-box.y).toBeCloseTo(box.y + box.height - height, 1);
 }
+
+test('LG zoom crops the 4K source while keeping the video surface on screen during buffering', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(HTMLMediaElement.prototype, 'mediaId', {
+    get() { return this.readyState ? '_movie' : ''; },
+  }));
+  await page.route('**/api/config', async route => {
+    const config = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...config, webosVideoFit: true } });
+  });
+  const windows = [];
+  const media = webosMedia.create({ supported: true, call: async (method, payload) => {
+    if (method === 'getPipelineState') return { data: {
+      args: ['stream', { option: { appId: 'org.torrenter.watcher' } }],
+      videoInfo: { width: 3840, height: 2160 },
+    } };
+    expect(method).toBe('setDisplayWindow');
+    windows.push(payload);
+    return { returnValue: true };
+  } });
+  await page.route('**/api/video-fit', async route => {
+    await route.fulfill({ json: await media.setFit(route.request().postDataJSON()) });
+  });
+  const video = await openPlayer(page);
+  await video.dispatchEvent('waiting');
+  await page.keyboard.press('ArrowUp');
+  const controls = await page.locator('#player-controls').boundingBox();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Enter');
+  await expect(page.locator('#player-fit')).toContainText('Увеличить на 33%');
+  await expect.poll(() => windows.at(-1)).toEqual({
+    mediaId: '_movie',
+    source: { x: 476, y: 268, width: 2888, height: 1624 },
+    destination: { x: 0, y: 0, width: 1920, height: 1080 },
+  });
+  await expectCentered(page, 1);
+  await page.keyboard.press('Escape');
+  await expect(video).toBeFocused();
+  expect(await page.locator('#player-controls').boundingBox()).toEqual(controls);
+  await expectCentered(page, 1);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => windows.at(-1).source).toEqual({ x: 0, y: 0, width: 3840, height: 2160 });
+  await expect(video).toHaveCSS('object-fit', 'contain');
+  await expect(video).toHaveJSProperty('paused', false);
+});
 
 test('remote zoom stays centered after focus changes, episode selection and resizing', async ({ page }) => {
   const video = await openPlayer(page);
@@ -89,13 +134,13 @@ async function markerBounds(page) {
   }, png.toString('base64'));
 }
 
-test('all image modes center 4:3, ultrawide and portrait frames', async ({ page }) => {
+test('all image modes center 16:9, 4:3, ultrawide and portrait frames', async ({ page }) => {
   const video = await openPlayer(page);
   const button = page.locator('#player-fit');
   await page.setViewportSize({ width: 1280, height: 720 });
 
   // The green rectangle measures the actual picture independently of the video element.
-  for (const [width, height] of [[480, 360], [840, 360], [360, 640]]) {
+  for (const [width, height] of [[640, 360], [480, 360], [840, 360], [360, 640]]) {
     await video.evaluate(async (v, [w, h]) => {
       const canvas = document.createElement('canvas');
       canvas.width = w;

@@ -50,6 +50,12 @@ interface NativeSubtitles {
 }
 const NO_TRACK = -2;
 const SUBTITLES_OFF = -1;
+const fitModes = [
+  { id: 'original', label: 'Исходные пропорции' },
+  { id: 'cover', label: 'Заполнить с обрезкой' },
+  { id: 'stretch', label: 'Растянуть на весь экран' },
+  { id: 'zoom', label: 'Увеличить на 33%' },
+] as const;
 const unavailableTrack: TrackOption = {
   id: NO_TRACK,
   label: 'Нет доступных дорожек',
@@ -69,6 +75,12 @@ interface Playback {
   nativeToken?: string;
   nativeSleepUntil: number;
   nativePlayback?: { currentTime: number; duration: number };
+  webosFit?: {
+    mediaId: string;
+    key?: string;
+    busy?: boolean;
+    failed?: boolean;
+  };
   trackScope: string;
   tracks: TrackPreferences;
 }
@@ -119,6 +131,7 @@ export class PlayerVM extends VM {
   private playerTimer?: ReturnType<typeof setTimeout>;
   private deadline?: ReturnType<typeof setTimeout>;
   private startTimer?: ReturnType<typeof setTimeout>;
+  private fitTimer?: ReturnType<typeof setTimeout>;
   private enterHeld = false;
   private drag: { id: number; position: number } | null = null;
   private suppressClickUntil = 0;
@@ -146,12 +159,7 @@ export class PlayerVM extends VM {
     return this.playing?.pausedByTimer ? 'Пауза по таймеру сна' : 'Пауза';
   }
   get fitLabel() {
-    return [
-      'Исходные пропорции',
-      'Заполнить с обрезкой',
-      'Растянуть на весь экран',
-      'Увеличить на 33%',
-    ][this.fitIndex];
+    return fitModes[this.fitIndex].label;
   }
   constructor(params: ViewModelParams) {
     super(params);
@@ -230,6 +238,7 @@ export class PlayerVM extends VM {
       this.listen(document, 'volkino-pause', () => this.pauseAndSave());
       this.listen(document, 'visibilitychange', () => {
         if (document.hidden) this.pauseAndSave();
+        else this.refreshVideoFit();
       });
       this.listen(window, 'beforeunload', () => this.saveHistory());
       this.listen(window, 'resize', () => this.applyFit());
@@ -307,6 +316,7 @@ export class PlayerVM extends VM {
       'seeked',
       'seeking',
       'loadedmetadata',
+      'loadeddata',
       'resize',
       'playing',
       'waiting',
@@ -348,6 +358,7 @@ export class PlayerVM extends VM {
     clearTimeout(this.deadline);
     clearTimeout(this.overlayTimer);
     clearTimeout(this.startTimer);
+    clearTimeout(this.fitTimer);
     this.seekControl.cancel();
     this.playing = null;
     this.resetAudio();
@@ -707,6 +718,7 @@ export class PlayerVM extends VM {
     clearTimeout(this.playerTimer);
     clearTimeout(this.deadline);
     clearTimeout(this.startTimer);
+    clearTimeout(this.fitTimer);
     if (this.video) {
       this.video.pause();
       this.video.removeAttribute('src');
@@ -924,8 +936,63 @@ export class PlayerVM extends VM {
     this.showOverlay();
   }
   cycleFit() {
-    this.fitIndex = (this.fitIndex + 1) % 4;
+    this.fitIndex = (this.fitIndex + 1) % fitModes.length;
     this.updateOptions();
+  }
+  private refreshVideoFit() {
+    const fit = this.playing?.webosFit;
+    if (!fit) return;
+    // LG restores the browser's rectangle on load completion and resume.
+    fit.key = undefined;
+    fit.failed = false;
+    this.applyFit();
+  }
+  private applyWebosFit(width: number, height: number) {
+    const current = this.playing;
+    const video = this.video;
+    const { mediaId, videoWidth, videoHeight } = video;
+    if (
+      !current ||
+      !this.globals.config.webosVideoFit ||
+      window.TWNativePlayer ||
+      !mediaId ||
+      !width ||
+      !height ||
+      !videoWidth ||
+      !videoHeight
+    )
+      return false;
+    if (current.webosFit?.mediaId !== mediaId) {
+      if (!this.fitIndex) return false;
+      current.webosFit = { mediaId };
+    }
+    const fit = current.webosFit;
+    if (fit.failed) return false;
+    const mode = fitModes[this.fitIndex].id;
+    const request = { mediaId, mode, width, height, videoWidth, videoHeight };
+    const key = JSON.stringify(request);
+    if (fit.busy || fit.key === key) return true;
+    fit.key = key;
+    clearTimeout(this.fitTimer);
+    // LG Chromium can resend its own video rectangle 200 ms after layout.
+    // Keep the DOM surface still and apply only the last remote selection.
+    const active = () =>
+      this.playing === current &&
+      current.webosFit === fit &&
+      this.video === video &&
+      video.mediaId === mediaId;
+    this.fitTimer = setTimeout(() => {
+      if (!active()) return;
+      fit.busy = true;
+      this.globals.api('video-fit', request, (error) => {
+        if (!active()) return;
+        fit.busy = false;
+        fit.failed = !!error && fit.key === key;
+        // Pick up changes made while LG was processing the previous request.
+        this.applyFit();
+      });
+    }, 250);
+    return true;
   }
   private applyFit() {
     if (!this.video) return;
@@ -933,25 +1000,33 @@ export class PlayerVM extends VM {
     const height = this.root?.clientHeight || 0;
     const videoWidth = this.video.videoWidth;
     const videoHeight = this.video.videoHeight;
+    const native = this.applyWebosFit(width, height);
+    const mode = native ? 'original' : fitModes[this.fitIndex].id;
     let x = 1;
     let y = 1;
-    if (this.fitIndex === 3) x = y = 1.33;
-    else if (this.fitIndex && width && height && videoWidth && videoHeight) {
+    if (mode === 'zoom') x = y = 1.33;
+    else if (
+      mode !== 'original' &&
+      width &&
+      height &&
+      videoWidth &&
+      videoHeight
+    ) {
       // Fit the plane itself to the source aspect ratio. Scaling letterbox
       // bars can magnify rounding errors and shift a portrait video sideways.
       const ratio = videoWidth / videoHeight / (width / height);
       x = Math.max(1, ratio);
       y = Math.max(1, 1 / ratio);
     }
-    // webOS may ignore object-fit. Center the hardware plane explicitly and
-    // compress the overhang only when stretching to the viewport.
+    // The native compositor handles both cropping and letterboxing. Keep
+    // its video hole within the viewport, including during a mode change.
     const style = this.video.style;
+    style.objectFit = native && this.fitIndex ? 'fill' : '';
     style.width = x === 1 ? '' : `${x * 100}%`;
     style.height = y === 1 ? '' : `${y * 100}%`;
     style.left = x === 1 ? '' : `${50 - x * 50}%`;
     style.top = y === 1 ? '' : `${50 - y * 50}%`;
-    style.transform =
-      this.fitIndex === 2 ? `scale(${1 / x}, ${1 / y})` : 'none';
+    style.transform = mode === 'stretch' ? `scale(${1 / x}, ${1 / y})` : 'none';
   }
   private get subtitleTracks() {
     return Array.from(this.video?.textTracks || []).filter(
@@ -1390,6 +1465,7 @@ export class PlayerVM extends VM {
     if (type === 'timeupdate' && this.nativeSubtitles?.renderer === 'app')
       this.renderSubtitle();
     if (type === 'resize') this.applyFit();
+    if (type === 'loadeddata') this.refreshVideoFit();
     if (type === 'seeked') {
       this.seekControl.update();
       this.syncTimeline();
