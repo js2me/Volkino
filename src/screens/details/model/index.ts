@@ -17,6 +17,10 @@ export class DetailsVM extends TorrentResultsVM {
   constructor(params: ViewModelParams) {
     super(params);
     this.item = this.globals.detailItem;
+    this.loading =
+      this.globals.detailsNeedsLoad &&
+      (!this.item?.provider ||
+        ['filmix', 'vilkadb'].includes(this.item.provider));
     this.status = this.globals.state.searchStatus?.text || '';
     this.error = !!this.globals.state.searchStatus?.error;
     makeObservable(this, {
@@ -53,24 +57,21 @@ export class DetailsVM extends TorrentResultsVM {
     });
   }
   private loadDetails(item: CatalogItem) {
-    if (
-      item.provider &&
-      item.provider !== 'filmix' &&
-      item.provider !== 'vilkadb'
-    ) {
+    if (!this.loading) {
       this.globals.detailsNeedsLoad = false;
       return;
     }
-    this.loading = true;
     this.globals.api<CatalogItem>(
       'catalog/item?key=' + encodeURIComponent(item.id),
       null,
       (error, data) => {
         if (this.unmountSignal.aborted) return;
         runInAction(() => {
-          this.loading = false;
           this.globals.detailsNeedsLoad = false;
-          if (error) return;
+          if (error) {
+            this.loading = false;
+            return;
+          }
           this.item = {
             ...item,
             ...data,
@@ -79,6 +80,7 @@ export class DetailsVM extends TorrentResultsVM {
             description: data.description || item.description,
           };
           this.globals.detailItem = this.item;
+          this.loading = false;
           this.globals.watchlist.complete(this.item);
           const query = preferredTitle(this.item);
           if (
@@ -92,7 +94,7 @@ export class DetailsVM extends TorrentResultsVM {
       },
     );
   }
-  runSearch() {
+  runSearch(fromButton = false) {
     const request = ++this.request;
     this.results = [];
     this.status = 'Ищем раздачи…';
@@ -107,9 +109,20 @@ export class DetailsVM extends TorrentResultsVM {
         if (this.unmountSignal.aborted || request !== this.request) return;
         runInAction(() => {
           this.results = error ? [] : data.results;
-          this.status = error?.message || data.hint || 'Раздачи не найдены.';
+          this.status = error
+            ? 'Поиск раздач временно недоступен.'
+            : data.hint || 'Раздачи не найдены.';
           this.error = !!error;
           this.saveResults();
+          if (fromButton)
+            this.afterRender((root) => {
+              if (document.activeElement !== document.body) return;
+              (
+                root.querySelector<HTMLElement>(
+                  '.release-status button, #search-results .torrent',
+                ) || root.querySelector<HTMLElement>('.title-info-toggle')
+              )?.focus();
+            });
         });
       },
     );

@@ -9,7 +9,23 @@ import type { ViewModelParams } from 'mobx-view-model';
 import { VM } from '../../../shared/lib/mobx';
 import type { HomeData } from '../../../shared/types/screens';
 import type { CatalogItem } from '../../../globals/catalog';
-import { watchState } from '../../../app/services/history';
+import {
+  candidates,
+  resolveLegacy,
+  type ContinueItem,
+  type EpisodeList,
+} from './continue';
+import type { SavedHistory } from '../../../app/services/types';
+
+// Returning from a details page shouldn't refetch the same episode lists.
+// Any playback, removal or undo replaces the history array and invalidates it.
+const legacyCache = new WeakMap<
+  SavedHistory[],
+  {
+    updated: number;
+    cards: Map<SavedHistory, ContinueItem | undefined>;
+  }
+>();
 
 export class HomeVM extends VM {
   data: HomeData | null = null;
@@ -23,11 +39,49 @@ export class HomeVM extends VM {
     );
     this.globals.pickTitle('home', items);
   }
+  private readonly resolved = observable.map<SavedHistory, ContinueItem>([], {
+    deep: false,
+  });
+  get recent() {
+    return candidates(this.globals.history());
+  }
   get continueWatching() {
-    return this.globals
-      .history()
-      .filter((item) => watchState(item) === 'watching')
+    return this.recent
+      .map(({ item, card }) => card || this.resolved.get(item))
+      .filter((card): card is ContinueItem => !!card)
       .slice(0, 8);
+  }
+  private loadLegacy() {
+    const history = this.globals.history();
+    const cached = legacyCache.get(history);
+    const cards =
+      cached && Date.now() - cached.updated < 5 * 60 * 1000
+        ? cached.cards
+        : new Map<SavedHistory, ContinueItem | undefined>();
+    if (cards !== cached?.cards)
+      legacyCache.set(history, { updated: Date.now(), cards });
+    const pending = this.recent.filter(({ route, item }) => {
+      const card = cards.get(item);
+      if (card) this.resolved.set(item, card);
+      return route && !cards.has(item);
+    });
+    // Leave capacity for the catalog and posters even on older televisions.
+    const loadNext = () => {
+      const request = pending.shift();
+      if (!request?.route || this.unmountSignal.aborted) return;
+      const { item } = request;
+      this.globals.api<EpisodeList>(request.route, null, (error, data) => {
+        if (this.unmountSignal.aborted) return;
+        if (!error) {
+          const card = resolveLegacy(item, data, history);
+          cards.set(item, card);
+          if (card) runInAction(() => this.resolved.set(item, card));
+        }
+        loadNext();
+      });
+    };
+    loadNext();
+    loadNext();
   }
   private restoreFocus() {
     this.afterRender((root) => {
@@ -53,6 +107,7 @@ export class HomeVM extends VM {
     makeObservable(this, {
       data: observable.ref,
       loading: observable,
+      recent: computed,
       continueWatching: computed,
       error: observable,
       load: action,
@@ -64,6 +119,7 @@ export class HomeVM extends VM {
       this.data = cached;
       this.restoreFocus();
     } else this.load();
+    this.loadLegacy();
   }
   load() {
     const request = ++this.request;

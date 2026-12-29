@@ -141,3 +141,29 @@ test('stale title information cannot replace another card or its empty state', a
   await expect(panel).toContainText('Точных совпадений');
   await expect(page.locator('.title-score')).toHaveCount(0);
 });
+
+for (const width of [1280, 1920]) {
+  test(`details fit the TV at ${width} and keep the movie usable during a search outage`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width * 9 / 16 });
+    await page.route('**/api/search?**', route => route.fulfill({ status: 502, json: { error: 'HTTP 502' } }));
+    await details(page);
+    const metadata = page.locator('.movie-metadata');
+    await expect(metadata.locator('[data-rating="TMDB"]')).toHaveCount(1);
+    await expect(metadata).not.toContainText(await page.locator('.movie-name').innerText());
+    const poster = await page.locator('.movie-details .poster-art').boundingBox();
+    const title = await page.locator('.movie-name').boundingBox();
+    expect(poster.x + poster.width).toBeLessThan(title.x);
+    const actions = page.locator('.detail-actions .btn');
+    await expect(actions.first()).toBeFocused();
+    const rows = await actions.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().y));
+    expect(new Set(rows).size).toBe(1);
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('.title-info-toggle')).toBeFocused();
+    const releases = page.locator('.detail-torrents');
+    await expect(releases).toContainText('Поиск раздач временно недоступен.');
+    await expect(releases).not.toContainText('502');
+    await page.unroute('**/api/search?**');
+    await releases.getByRole('button', { name: 'Повторить поиск' }).click();
+    await expect(releases.locator('.torrent').first()).toBeFocused();
+  });
+}

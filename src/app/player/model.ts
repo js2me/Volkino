@@ -9,6 +9,7 @@ import type {
   SavedHistory,
 } from '../services/types';
 import { key as historyKey } from '../services/history';
+import { nextEpisode } from '../services/episode';
 import { providerNames, qualityFor } from '../services/online';
 import { audioProcessor } from '../audio/processor';
 import { audioFixNames, type AudioFixMode } from '../audio/graph';
@@ -364,6 +365,12 @@ export class PlayerVM extends VM {
       tracks: {},
       identity: {
         downloadId: undefined,
+        ...(this.globals.source !== 'torrent' && {
+          isSeries: !!this.globals.seriesFiles,
+        }),
+        ...(this.globals.playbackPoster && {
+          poster: this.globals.playbackPoster,
+        }),
         hash: this.globals.source === 'torrent' ? this.globals.hash : '',
         fileId: file.id,
         fileName: file.path,
@@ -736,7 +743,7 @@ export class PlayerVM extends VM {
       !opening && Number.isFinite(playback.duration) && playback.duration > 0
         ? playback.duration
         : previous?.duration || 0;
-    this.globals.saveHistory({
+    const entry: SavedHistory = {
       ...current.identity,
       position,
       duration,
@@ -745,7 +752,20 @@ export class PlayerVM extends VM {
         !!previous?.completed ||
         (!opening && duration > 0 && position / duration >= 0.95),
       updated: Date.now(),
-    });
+    };
+    if (
+      entry.completed &&
+      !current.download &&
+      (opening || !previous?.completed)
+    ) {
+      const files = entry.source
+        ? this.globals.seriesFiles
+        : this.globals.files;
+      entry.nextEpisode = files
+        ? nextEpisode(entry, files, this.globals.history())
+        : null;
+    }
+    this.globals.saveHistory(entry);
   }
   private pauseAndSave() {
     if (this.playing) {

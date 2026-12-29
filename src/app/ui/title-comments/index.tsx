@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from 'solid-js';
+import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
 import { Dynamic, Portal } from 'solid-js/web';
 import type { Globals } from '../../../globals';
 import type { CatalogItem } from '../../../globals/catalog';
@@ -97,10 +97,16 @@ interface Props {
   item: CatalogItem;
   query: string;
   library?: boolean;
+  preview?: boolean;
 }
 
-function CommentsDialog(props: Props & { close: () => void }) {
-  const model = createComments(props.globals, props.query);
+function CommentsDialog(
+  props: Props & {
+    close: () => void;
+    model?: ReturnType<typeof createComments>;
+  },
+) {
+  const model = props.model || createComments(props.globals, props.query);
   const [limit, setLimit] = createSignal(pageSize);
   const series = props.item.type === 'tv';
   const episodes = () => model.episodeFeed()?.episodes || [];
@@ -284,7 +290,9 @@ function CommentsDialog(props: Props & { close: () => void }) {
               !model.entries().length
             }
           >
-            <p role="status">Комментариев пока нет.</p>
+            <p role="status" class="comments-empty">
+              Комментариев пока нет.
+            </p>
           </Show>
           <For each={model.entries().slice(0, limit())}>
             {(entry) => <Comment entry={entry} />}
@@ -300,15 +308,65 @@ function CommentsDialog(props: Props & { close: () => void }) {
   );
 }
 
-export function TitleComments(props: Props) {
+function CommentPreview(props: { entry: Entry }) {
+  const { author, source, spoiler, rating, text } = props.entry;
+  return (
+    <article class="comment-preview">
+      <div>
+        <strong>{author || 'Зритель'}</strong>
+        <span>{names[source]}</span>
+        <Show when={rating != null}>
+          <span class="comment-rating">
+            ★ {rating?.toLocaleString('ru-RU')}
+          </span>
+        </Show>
+      </div>
+      <p dir="auto">
+        {source === 'kinorium'
+          ? 'Возможен спойлер'
+          : spoiler
+            ? 'Скрытый спойлер'
+            : text}
+      </p>
+    </article>
+  );
+}
+
+function CommentsSection(props: Props) {
+  // Library metadata is only sent after the viewer explicitly opens the dialog.
+  const model =
+    props.preview && !props.library
+      ? createComments(props.globals, props.query, true)
+      : undefined;
   const [open, setOpen] = createSignal(false);
-  let toggle!: HTMLButtonElement;
+  let toggle: HTMLButtonElement | undefined;
   function close() {
     setOpen(false);
-    focusComment(toggle);
+    model?.choose('all');
+    focusComment(
+      toggle?.isConnected
+        ? toggle
+        : document.querySelector<HTMLElement>('.title-info-toggle') ||
+            undefined,
+    );
   }
-  return (
-    <>
+  if (model) {
+    createEffect(() => {
+      model.preview();
+      const active = document.activeElement;
+      if (active?.closest('.detail-torrents')) {
+        active.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  }
+  function button() {
+    // Empty movie results remove the trigger, including after a retry.
+    if (model)
+      onCleanup(() => {
+        if (document.activeElement === toggle)
+          document.querySelector<HTMLElement>('.title-info-toggle')?.focus();
+      });
+    return (
       <button
         ref={toggle}
         class="btn title-comments-toggle"
@@ -329,20 +387,66 @@ export function TitleComments(props: Props) {
         >
           <path d="M6 18H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-7l-6 4zM7 8h10M7 13h6" />
         </svg>
-        {props.library ? 'Комментарии в интернете' : 'Комментарии'}
+        {props.library
+          ? 'Комментарии в интернете'
+          : model
+            ? 'Все комментарии'
+            : 'Комментарии'}
       </button>
-      <Show when={open() && props.query} keyed>
-        {(query) => (
-          <Portal>
-            <CommentsDialog
-              globals={props.globals}
-              item={props.item}
-              query={query}
-              close={close}
-            />
-          </Portal>
-        )}
+    );
+  }
+  return (
+    <>
+      {model ? (
+        <Show
+          when={
+            props.item.type === 'tv' ||
+            model.preview().loading ||
+            model.preview().entries.length ||
+            model.preview().failed.length ||
+            open()
+          }
+        >
+          <section class="comments-preview" aria-label="Комментарии">
+            <div class="comments-preview-row">
+              <For each={model.preview().entries}>
+                {(entry) => <CommentPreview entry={entry} />}
+              </For>
+            </div>
+            <div class="comments-preview-actions">
+              {button()}
+              <For each={model.preview().failed}>
+                {(feed) => (
+                  <button
+                    class="btn"
+                    onClick={() => {
+                      toggle?.focus();
+                      model.retry(feed);
+                    }}
+                  >
+                    Повторить · {names[feed.source]}
+                  </button>
+                )}
+              </For>
+            </div>
+          </section>
+        </Show>
+      ) : (
+        button()
+      )}
+      <Show when={open()}>
+        <Portal>
+          <CommentsDialog {...props} model={model} close={close} />
+        </Portal>
       </Show>
     </>
+  );
+}
+
+export function TitleComments(props: Props) {
+  return (
+    <Show when={props.query} keyed>
+      {(query) => <CommentsSection {...props} query={query} />}
+    </Show>
   );
 }

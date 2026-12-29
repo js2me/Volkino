@@ -95,7 +95,7 @@ test('web titles and history follow the selected episode while streaming and res
   });
   expect(history[1]).toMatchObject({ hash, fileId: files[0].id, fileName: files[0].path });
   await page.reload();
-  await expect(page.locator('.continue-name').first()).toContainText(episodes[1]);
+  await expect(page.locator('.continue-episode').first()).toContainText(episodes[1]);
   await page.locator('[data-view="history"]').click();
   const rows = page.locator('.history-row .torrent');
   await expect(rows.locator('.torrent-title')).toHaveText([episodes[1], episodes[0]]);

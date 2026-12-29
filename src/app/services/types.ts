@@ -80,7 +80,16 @@ export interface NativePlayback {
   sleepUntil?: number;
   error?: string;
 }
-export type SavedHistory = HistoryItem & { completed?: boolean };
+export type EpisodeHint = Pick<
+  MediaFile,
+  'id' | 'path' | 'episodeLabel' | 'season' | 'voice'
+>;
+export type SavedHistory = HistoryItem & {
+  completed?: boolean;
+  isSeries?: boolean;
+  // Undefined on older entries. Null means the source had no further episodes.
+  nextEpisode?: EpisodeHint | null;
+};
 
 export type FilesRequest =
   | { source: 'online'; online: OnlineRef; title: string; resume?: HistoryItem }

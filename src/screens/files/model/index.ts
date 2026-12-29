@@ -16,7 +16,10 @@ import type {
 } from '../../../app/services/types';
 import type { HistoryItem } from '../../../shared/types/screens';
 import { labelTorrentFiles } from '../../../app/services/episode-labels';
-import { episodeSuggestion, previousFilmixFile } from './episode';
+import {
+  episodeSuggestion,
+  previousFilmixFile,
+} from '../../../app/services/episode';
 import {
   onlineKey,
   providerNames,
@@ -85,6 +88,7 @@ export class FilesVM extends VM {
     globals.source = intent.source;
     globals.hash = '';
     globals.files = [];
+    globals.seriesFiles = undefined;
     globals.torrent = { title: intent.title };
     globals.pageTitle = intent.title;
     if (intent.source === 'online') {
@@ -106,6 +110,7 @@ export class FilesVM extends VM {
               return;
             }
             this.onlinePost = data;
+            if (data.isSeries) globals.seriesFiles = data.files;
             globals.torrent = { title: data.title };
             globals.pageTitle = data.title;
             const previous =
@@ -149,6 +154,7 @@ export class FilesVM extends VM {
               return;
             }
             this.post = data;
+            if (data.isSeries) globals.seriesFiles = data.files;
             globals.torrent = { title: data.title };
             globals.pageTitle = data.title;
             const previous = previousFilmixFile(

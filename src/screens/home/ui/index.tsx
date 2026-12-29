@@ -3,7 +3,8 @@ import { Portal } from 'solid-js/web';
 import { useViewModel, withViewModel } from 'mobx-view-model-solid';
 import { HomeVM } from '../model';
 import { progress } from '../../../app/services/history';
-import { displayTitle } from '../../../app/services/episode-labels';
+import { PosterImage } from '../../../app/ui/poster-image';
+import { continueLabels } from './labels';
 import { PosterCard } from '../../../app/ui/poster-card';
 import { ShuffleButton } from '../../../app/ui/shuffle-button';
 import { ScreenMessage } from '../../../app/ui/screen-message';
@@ -22,29 +23,49 @@ export const Home = withViewModel(HomeVM, () => {
           <h2>Продолжить просмотр</h2>
           <div class="continue-row">
             <For each={model.continueWatching}>
-              {(item) => (
-                <button
-                  class="continue-card"
-                  onClick={() => model.globals.resume(item)}
-                >
-                  <span class="continue-name">
-                    {displayTitle(item)}
-                    {item.torrentTitle &&
-                    item.torrentTitle !== displayTitle(item)
-                      ? ' · ' + item.torrentTitle
-                      : ''}
-                  </span>
-                  <span class="muted">
-                    {model.globals.time(item.position)}
-                    {item.duration > 0
-                      ? ' / ' + model.globals.time(item.duration)
-                      : ''}
-                  </span>
-                  <span class="continue-track">
-                    <span style={{ width: progress(item) + '%' }} />
-                  </span>
-                </button>
-              )}
+              {(item) => {
+                const { title, episode } = continueLabels(item);
+                return (
+                  <button
+                    class="continue-card"
+                    onClick={() => model.globals.resume(item)}
+                  >
+                    <Show when={item.poster}>
+                      <span class="poster-art" aria-hidden="true">
+                        <span class="poster-fallback">{title.slice(0, 1)}</span>
+                        <PosterImage src={item.poster} lazy />
+                      </span>
+                    </Show>
+                    <span class="continue-body">
+                      <strong class="continue-name">{title}</strong>
+                      <Show when={episode}>
+                        <span class="continue-episode">{episode}</span>
+                      </Show>
+                      <span class="continue-action">
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 16 16"
+                          aria-hidden="true"
+                        >
+                          <path d="M3 1L15 8L3 15Z" fill="currentColor" />
+                        </svg>
+                        {item.isNext
+                          ? 'Следующая серия'
+                          : model.globals.time(item.position) +
+                            (item.duration > 0
+                              ? ' / ' + model.globals.time(item.duration)
+                              : '')}
+                      </span>
+                      <Show when={!item.isNext && item.duration > 0}>
+                        <span class="continue-track">
+                          <span style={{ width: progress(item) + '%' }} />
+                        </span>
+                      </Show>
+                    </span>
+                  </button>
+                );
+              }}
             </For>
           </div>
         </section>

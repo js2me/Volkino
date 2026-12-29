@@ -1,10 +1,6 @@
-import { key, watchState } from '../../../app/services/history';
-import type { OnlineRef } from '../../../app/services/online';
-import type {
-  FilmixPost,
-  MediaFile,
-  SavedHistory,
-} from '../../../app/services/types';
+import { key, watchState } from './history';
+import type { OnlineRef } from './online';
+import type { FilmixPost, MediaFile, SavedHistory } from './types';
 
 function folder(file: MediaFile) {
   const path = file.path.replace(/\\/g, '/');
@@ -65,4 +61,44 @@ export function episodeSuggestion(
     if (item && watchState(item) === 'finished') continue;
     return { file, position: item?.position || 0 };
   }
+}
+
+/** Resolve within a single release. Filmix has several voices for each ID. */
+export function nextEpisode(
+  current: SavedHistory,
+  files: MediaFile[],
+  history: SavedHistory[],
+) {
+  if (current.source === 'filmix') {
+    const versions = new Map<number, MediaFile>();
+    for (const file of files) {
+      if (!versions.has(file.id) || file.voice === current.voice)
+        versions.set(file.id, file);
+    }
+    files = Array.from(versions.values()).sort((a, b) => a.id - b.id);
+  } else if (!current.source) {
+    // Don't turn a trailer or another movie in a collection into an episode.
+    const currentFile = files.find((file) => file.id === current.fileId);
+    const edition = currentFile?.episodeLabel?.split(' · ')[0];
+    files = files.filter(
+      (file) =>
+        file.episodeLabel &&
+        (file === currentFile || file.episodeLabel.split(' · ')[0] !== edition),
+    );
+  }
+  if (!files.some((file) => file.id === current.fileId)) return null;
+  const suggestion = episodeSuggestion(
+    files,
+    [current, ...history.filter((item) => key(item) !== key(current))],
+    {
+      source: current.source || 'torrent',
+      hash: current.hash,
+      filmixId: current.filmixId || 0,
+      online: current.online,
+    },
+  );
+  if (!suggestion) return null;
+  // Persist only stable metadata. Never save stream URLs or access tokens.
+  const { id, path, episodeLabel, season, voice } = suggestion.file;
+  return { id, path, episodeLabel, season, voice };
 }

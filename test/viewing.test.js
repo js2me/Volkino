@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { boot, hash } = require('./helpers/models');
 const { watchState } = require('../work/test-models/src/app/services/history.js');
-const { episodeSuggestion, previousFilmixFile } = require('../work/test-models/src/screens/files/model/episode.js');
+const { episodeSuggestion, previousFilmixFile } = require('../work/test-models/src/app/services/episode.js');
 const { HistoryVM } = require('../work/test-models/src/screens/history/model/index.js');
 
 function entry(fileId, position, extra = {}) {
@@ -107,4 +107,129 @@ test('Filmix restores the recent season and voice and uses the currently selecte
   h.screen.setFilter('season', '1');
   assert.equal(h.screen.suggestion, undefined);
   assert.equal(h.player.playing, null);
+});
+
+const { candidates } = require('../work/test-models/src/screens/home/model/continue.js');
+const { HomeVM } = require('../work/test-models/src/screens/home/model/index.js');
+
+function home(h) {
+  const model = new HomeVM({
+    id: 'home', data: { globals: h.globals }, payload: {},
+    vmConfig: { observable: { viewModels: { useDecorators: false } } },
+  });
+  model.root = h.root;
+  model.afterRender = callback => callback(h.root);
+  model.mount();
+  return model;
+}
+
+test('home resolves old entries in history order without opening files, writing progress or playing', t => {
+  const first = entry(10007, 99, {
+    source: 'filmix', filmixId: 9, link: 'filmix:9', title: 'Серия 7', torrentTitle: 'Тяжёлый люкс',
+    season: 1, voice: 'Дубляж', quality: 720,
+  });
+  const history = [first, {...first, fileId: 10006}, entry(4, 95, {episodeLabel: '1 сезон 1 серия'}), entry(5, 33)];
+  const h = boot(t, history);
+  const model = home(h);
+  assert.deepEqual(model.continueWatching.map(item => item.fileId), [5]);
+  h.reply('status?hash=' + hash, {files});
+  h.reply('filmix/post?id=9', {isSeries:true, files:[
+    {id:10008, season:1, voice:'Оригинал', path:'Сезон 1/Серия 8'},
+    {id:10007, season:1, voice:'Дубляж', path:'Сезон 1/Серия 7'},
+    {id:10008, season:1, voice:'Дубляж', path:'Сезон 1/Серия 8'},
+  ]});
+  const cards = model.continueWatching;
+  assert.deepEqual(cards.map(item => item.fileId), [10008, 1, 5]);
+  assert.equal(cards[0].isNext, true);
+  assert.equal(cards[0].title, 'Серия 8');
+  assert.equal(cards[0].voice, 'Дубляж');
+  assert.equal(cards[0].position, 0);
+  assert.equal(cards[1].episodeLabel, '1 сезон 2 серия');
+  assert.equal(h.requests.some(({body}) => !!body), false);
+  assert.equal(h.player.playing, null);
+  assert.equal(h.stored['tw-history'], undefined);
+  model.unmount();
+});
+
+test('home keeps one card per series and a separate card per movie after filtering', () => {
+  const live = entry(4, 20, {episodeLabel: '4 серия'});
+  const finished = entry(6, 95, {nextEpisode: null});
+  const film = entry(8, 30);
+  const cards = candidates([entry(5, 0, {episodeLabel:'5 серия'}), live, finished,
+    entry(3, 40, {episodeLabel:'3 серия'}), film, ...Array.from({length:10}, (_, i) => entry(i+9, 50))]);
+  assert.equal(cards.length, 8);
+  assert.deepEqual(cards.slice(0, 2).map(({card}) => card), [live, film]);
+});
+
+test('completed Filmix episode saves a stable hint across seasons and voices, final episode stops', t => {
+  const h = boot(t);
+  h.globals.view = 'details';
+  h.globals.detailItem = { title: 'Series', poster: '/mock/poster/tv-1.svg' };
+  h.globals.openFilmix(42, 'Series');
+  const data = {isSeries:true, title:'Series', voices:['Dub','Original'], seasons:[1,2], maxQuality:720,
+    files:[
+      {id:10001, season:1, path:'Сезон 1/Серия 1', voice:'Dub', qualities:[720]},
+      {id:20001, season:2, path:'Сезон 2/Серия 1', voice:'Original', qualities:[720], url:'temporary-grant'},
+    ]};
+  h.reply('filmix/post', data);
+  h.player.selectFile(h.globals.files[0]);
+  h.ready(960);
+  h.player.stop();
+  const history = JSON.parse(h.stored['tw-history']);
+  assert.deepEqual(history[0].nextEpisode, { id:20001, path:'Сезон 2/Серия 1', season:2, voice:'Original' });
+  assert.equal(history[0].poster, '/mock/poster/tv-1.svg');
+  const [result] = candidates(history);
+  assert.equal(result.route, undefined);
+  assert.equal(result.card.fileId, 20001);
+  assert.equal(result.card.voice, 'Original');
+  h.globals.resume(result.card);
+  h.reply('filmix/post', data);
+  assert.equal(h.player.playing.file.id, 20001);
+  h.ready(960);
+  h.player.stop();
+  assert.deepEqual(candidates(h.globals.history()), []);
+});
+
+test('online resume preserves partial progress and ignores late legacy replies after leaving home', t => {
+  const item = entry(1, 96, {source:'online', online:{provider:'emby',id:'A1'}, link:'online:emby:A1'});
+  const partial = {...item, fileId:2, position:7};
+  const h = boot(t, [item, partial]);
+  const model = home(h);
+  const route = 'online/post?provider=emby&id=A1';
+  const data = {isSeries:true,files:[{id:1,path:'1'},{id:2,path:'2'}]};
+  h.reply(route, data);
+  assert.deepEqual(model.continueWatching, [partial]);
+  model.unmount();
+  const cached = home(h);
+  assert.deepEqual(cached.continueWatching, [partial]);
+  cached.unmount();
+  h.advance(5*60*1000);
+  const other = home(h);
+  other.unmount();
+  h.reply(route, data);
+  assert.equal(other.continueWatching.length, 0);
+});
+
+test('next episode skips an alternate encode and a bonus in the same torrent folder', t => {
+  const h = boot(t);
+  h.globals.openTorrentLink('magnet:?xt=urn:btih:' + hash, 'Series');
+  h.reply('add', {hash});
+  const paths = ['S01E01.mkv', 'S01E01.720p.mkv', 'Trailer.mkv', 'S01E02.mkv'];
+  h.reply('status?', {torrent:{hash, title:'Series'}, files:paths.map((path, index) => ({id:index+1, path}))});
+  h.player.selectFile(h.globals.files[0]);
+  h.ready(960);
+  h.player.stop();
+  const cards = candidates(h.globals.history());
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].card.fileId, 4);
+  assert.equal(cards[0].card.episodeLabel, '1 сезон 2 серия');
+});
+
+test('home checks for new episodes of a returning show while leaving finished movies out', () => {
+  const latest = entry(10007, 98, {
+    source:'filmix', filmixId:7, isSeries:true, nextEpisode:null, updated:Date.now(),
+  });
+  const finished = {...latest, filmixId:8, isSeries:false, updated:0};
+  assert.deepEqual(candidates([latest, finished]), []);
+  assert.equal(candidates([{...latest, updated:0}, finished])[0].route, 'filmix/post?id=7');
 });

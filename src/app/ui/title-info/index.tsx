@@ -12,7 +12,7 @@ export const TitleInfo = withViewModel(TitleInfoVM, ({ model }) => {
       ref={(element) => {
         model.root = element;
       }}
-      aria-label="Рейтинги, сведения и комментарии"
+      aria-label="Рейтинги и сведения"
       onKeyDown={(event) => {
         if (model.expanded && event.target === toggle && event.keyCode === 40) {
           const selected = event.currentTarget.querySelector<HTMLButtonElement>(
@@ -71,7 +71,9 @@ export const TitleInfo = withViewModel(TitleInfoVM, ({ model }) => {
             <path d={model.expanded ? 'm4 13 6-6 6 6' : 'm4 7 6 6 6-6'} />
           </svg>
         </button>
-        <Show when={model.item?.id || model.item?.year}>
+        <Show
+          when={model.payload?.item && (model.item?.id || model.item?.year)}
+        >
           <TitleComments
             globals={model.globals}
             query={model.query}
@@ -95,7 +97,9 @@ export const TitleInfo = withViewModel(TitleInfoVM, ({ model }) => {
                     <For each={model.ratings}>
                       {(rating) => (
                         <div class="title-score">
-                          <span>{rating.name}</span>
+                          <span class="rating-brand" data-rating={rating.name}>
+                            {rating.name}
+                          </span>
                           <strong>
                             {rating.value.toLocaleString('ru-RU')}
                             <span>
@@ -121,28 +125,40 @@ export const TitleInfo = withViewModel(TitleInfoVM, ({ model }) => {
                 <Show when={model.current}>
                   {(current) => (
                     <>
-                      <div
-                        class="title-providers"
-                        role="group"
-                        aria-label="Источник сведений"
+                      <Show
+                        when={model.descriptions.length > 1}
+                        fallback={<p class="muted">{current().source}</p>}
                       >
-                        <For each={model.descriptions}>
-                          {(source) => (
-                            <button
-                              class="btn"
-                              aria-pressed={source === current()}
-                              onClick={() => model.choose(source.source)}
-                            >
-                              {source.source}
-                            </button>
-                          )}
-                        </For>
-                      </div>
+                        <div
+                          class="title-providers"
+                          role="group"
+                          aria-label="Источник сведений"
+                        >
+                          <For each={model.descriptions}>
+                            {(source) => (
+                              <button
+                                class="btn"
+                                aria-pressed={source === current()}
+                                onClick={() => model.choose(source.source)}
+                              >
+                                {source.source}
+                              </button>
+                            )}
+                          </For>
+                        </div>
+                      </Show>
                       <article class="title-facts">
-                        <h3>
-                          {current().title}
-                          {current().year ? ' · ' + current().year : ''}
-                        </h3>
+                        <Show
+                          when={
+                            current().title &&
+                            current().title !== model.item?.title
+                          }
+                        >
+                          <h3>
+                            {current().title}
+                            {current().year ? ' · ' + current().year : ''}
+                          </h3>
+                        </Show>
                         <For each={current().facts}>
                           {(fact) => (
                             <p>
@@ -150,7 +166,12 @@ export const TitleInfo = withViewModel(TitleInfoVM, ({ model }) => {
                             </p>
                           )}
                         </For>
-                        <Show when={current().description}>
+                        <Show
+                          when={
+                            current().description &&
+                            current().description !== model.item?.description
+                          }
+                        >
                           <p class="title-description">
                             {current().description}
                           </p>

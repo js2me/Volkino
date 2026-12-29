@@ -10,21 +10,20 @@ async function details(page, type = 'movie', index = 0) {
   await page.goto('/');
   await page.locator('.home-section[data-media-type="' + type + '"] .poster-card').nth(index).click();
   await expect(page.locator('.movie-description')).toContainText('Демонстрационная');
-  return page.getByRole('button', { name: 'Комментарии', exact: true });
+  return page.getByRole('button', { name: 'Все комментарии', exact: true });
 }
 
-test('both sources are opt-in, appear independently and leave the active review and ratings intact', async ({ page }) => {
+test('both preview sources load automatically and the dialog reuses them without moving focus', async ({ page }) => {
   const pending = {};
-  await page.route(path, route => { pending[query(route.request()).source] = route; });
+  let requests = 0;
+  await page.route(path, route => { requests++; pending[query(route.request()).source] = route; });
   const toggle = await details(page);
   const info = page.locator('.title-info-toggle');
   await info.click();
   await expect(page.locator('.title-score')).toHaveCount(2);
-  expect(Object.keys(pending)).toHaveLength(0);
-  await page.keyboard.press('ArrowRight');
-  await expect(toggle).toBeFocused();
-  await page.keyboard.press('Enter');
   await expect.poll(() => Object.keys(pending).sort()).toEqual(['cub', 'kinorium']);
+  await toggle.focus();
+  await page.keyboard.press('Enter');
   for (const [source, route] of Object.entries(pending)) {
     expect(query(route.request())).toEqual({
       key: 'tmdb:movie:1', type: 'movie', title: 'За горизонтом', originalTitle: 'За горизонтом', year: '2026', source,
@@ -58,6 +57,11 @@ test('both sources are opt-in, appear independently and leave the active review 
   await expect(toggle).toBeFocused();
   await expect(info).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('.title-score')).toHaveCount(2);
+  const previews = page.locator('.comment-preview');
+  await expect(previews).toHaveCount(2);
+  await expect(previews.first()).not.toContainText('Скрытый финал');
+  await expect(previews.last()).toContainText(entry.text);
+  expect(requests).toBe(2);
 });
 
 test('a failed source retries independently and distinguishes an empty result from an outage', async ({ page }) => {
@@ -205,13 +209,12 @@ test('late comments stay with the closed card', async ({ page }) => {
   await page.keyboard.press('Escape');
   await page.locator('.poster-card').nth(1).click();
   await expect(page.locator('.movie-description')).toContainText('Демонстрационная');
-  await toggle.click();
-  await expect(page.locator('#comments-panel')).toHaveText('Комментариев пока нет.');
+  await expect(page.locator('.comments-preview')).toHaveCount(0);
   const done = page.waitForResponse(response => response.url() === late.request().url());
   await answer(late, [entry]);
   await (await done).finished();
-  await expect(page.locator('#comments-panel')).toHaveText('Комментариев пока нет.');
-  await expect(page.getByRole('tab', { name: 'Все' })).toBeFocused();
+  await expect(page.locator('.comments-preview')).toHaveCount(0);
+  await expect(page.locator('.movie-description')).not.toContainText(entry.text);
 });
 
 test('media library lookups use the video identity only on request, and stay hidden without an ID or year', async ({ page }) => {
@@ -246,4 +249,49 @@ test('media library lookups use the video identity only on request, and stay hid
   await expect(page.locator('.title-info-toggle')).toBeVisible();
   await expect(page.locator('.title-comments-toggle')).toHaveCount(0);
   expect(requests).toHaveLength(2);
+});
+
+for (const [width, height] of [[1280, 720], [1920, 1080], [320, 610]]) {
+  test('preview layout and spoiler safety at ' + width + 'x' + height, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const entries = [
+      { ...entry, text: 'Текст '.repeat(200), rating: 7, author: 'Я'.repeat(100) },
+      { ...entry, id: '2', text: 'Развязка', spoiler: true },
+      { ...entry, id: '3' },
+      { ...entry, id: '4', text: 'Финал' },
+    ];
+    await page.route(path, route => answer(route, query(route.request()).source === 'cub' ? entries : []));
+    const toggle = await details(page);
+    const previews = page.locator('.comment-preview');
+    await expect(previews).toHaveCount(3);
+    await expect(previews.first()).toContainText('CUB');
+    await expect(previews.first()).toContainText('★ 7');
+    await expect(previews.nth(1)).not.toContainText('Развязка');
+    await expect(previews.nth(1)).toContainText('Скрытый спойлер');
+    const rows = await previews.evaluateAll(cards => cards.map(card => card.offsetTop));
+    expect(new Set(rows).size).toBe(width < 950 ? 3 : 1);
+    expect(await previews.first().locator('p').evaluate(el =>
+      el.clientHeight <= Math.ceil(3 * parseFloat(getComputedStyle(el).lineHeight)))).toBe(true);
+    expect(await page.locator('#main').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await toggle.click();
+    await expect(page.locator('.comment-entry')).toHaveCount(4);
+    await expect(page.locator('.comment-entry').last()).toContainText('Финал');
+    await page.keyboard.press('Escape');
+    await expect(toggle).toBeFocused();
+  });
+}
+
+test('a failed preview retries only that source, and empty movies hide the section', async ({ page }) => {
+  const requests = [];
+  await page.route(path, route => {
+    const source = query(route.request()).source;
+    const unavailable = source === 'cub' && !requests.includes('cub');
+    requests.push(source);
+    return answer(route, [], { unavailable });
+  });
+  await details(page);
+  await page.getByRole('button', { name: 'Повторить · CUB' }).click();
+  await expect(page.locator('.comments-preview')).toHaveCount(0);
+  await expect(page.locator('.title-info-toggle')).toBeFocused();
+  expect(requests.sort()).toEqual(['cub', 'cub', 'kinorium']);
 });

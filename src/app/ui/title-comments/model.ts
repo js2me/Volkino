@@ -35,14 +35,39 @@ interface Feed extends Response {
   items: Entry[];
 }
 
-export function createComments(globals: Globals, query: string) {
-  const [feeds, setFeeds] = createSignal<Feed[]>([]);
+// On BACK the release list must have its original offset before focus is restored.
+let returning: { query: string; feeds: Feed[]; time: number } | undefined;
+
+export function createComments(
+  globals: Globals,
+  query: string,
+  previewing = false,
+) {
+  const restored =
+    previewing &&
+    returning?.query === query &&
+    Date.now() - returning.time < 5 * 60 * 1000
+      ? returning.feeds
+      : [];
+  if (previewing) returning = undefined;
+  const [feeds, setFeeds] = createSignal<Feed[]>(restored);
   const [filter, setFilter] = createSignal<Filter>('all');
   const episodeFeed = () => feeds().find((feed) => feed.source === 'myshows');
+  const general = createMemo(() =>
+    feeds().filter((feed) => feed.source !== 'myshows'),
+  );
+  // A dialog's tab selection must never change the preview behind it.
+  const preview = createMemo(() => ({
+    entries: general()
+      .reduce<Entry[]>((rows, feed) => rows.concat(feed.items), [])
+      .slice(0, 3),
+    failed: general().filter((feed) => feed.unavailable),
+    loading: general().some((feed) => feed.loading),
+  }));
   const visible = createMemo(() =>
-    feeds().filter((feed) =>
-      filter() === 'all' ? feed.source !== 'myshows' : feed.source === filter(),
-    ),
+    filter() === 'all'
+      ? general()
+      : feeds().filter((feed) => feed.source === filter()),
   );
   const entries = createMemo(() =>
     visible().reduce<Entry[]>((rows, feed) => rows.concat(feed.items), []),
@@ -50,6 +75,16 @@ export function createComments(globals: Globals, query: string) {
   let disposed = false;
   onCleanup(() => {
     disposed = true;
+    if (previewing) {
+      returning = {
+        query,
+        time: Date.now(),
+        feeds: feeds().filter(
+          (feed) =>
+            feed.source !== 'myshows' && !feed.loading && !feed.unavailable,
+        ),
+      };
+    }
   });
 
   function load(source: Source, current?: Episode) {
@@ -104,11 +139,13 @@ export function createComments(globals: Globals, query: string) {
     );
   }
 
-  load('cub');
-  load('kinorium');
+  for (const source of ['cub', 'kinorium'] as const) {
+    if (!restored.some((feed) => feed.source === source)) load(source);
+  }
   return {
     filter,
     entries,
+    preview,
     episodeFeed,
     loading: () =>
       visible()

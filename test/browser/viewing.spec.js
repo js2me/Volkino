@@ -26,8 +26,12 @@ function read(page) {
 
 test('continue watching survives a catalog outage, excludes finished videos and limits after filtering', async ({ page }) => {
   await seed(page, [
-    entry(1, 95), entry(2, 0), entry(3, 10, { completed: true }),
-    ...Array.from({ length: 9 }, (_, i) => entry(i + 4, 4)),
+    entry(1, 95, { title: 'Фильм.mkv', fileName: 'Фильм.mkv' }),
+    entry(2, 0),
+    entry(3, 10, { completed: true, title: 'Драма.mp4', fileName: 'Драма.mp4' }),
+    ...Array.from({ length: 9 }, (_, i) => entry(i + 4, 4, {
+      hash: i ? String(i).repeat(40) : hash,
+    })),
   ]);
   await page.goto('/?mock=error');
   await expect(page.locator('#content')).toContainText('Подборки временно недоступны');
@@ -37,6 +41,46 @@ test('continue watching survives a catalog outage, excludes finished videos and 
   await expect(cards.last()).toContainText('11 серия');
   await cards.first().click();
   await expect.poll(() => page.locator('#video').evaluate(v => v.currentTime)).toBeGreaterThan(3);
+});
+
+test('home restores the next episode from old history without starting playback or modifying history', async ({ page }) => {
+  const entries = [entry(2, 97), entry(1, 99), entry(3, 0)];
+  await seed(page, entries);
+  const starts = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/add') starts.push(request.url());
+  });
+  await page.goto('/');
+  const card = page.locator('.continue-card');
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText('Следующая серия');
+  await expect(card).toContainText('3 серия');
+  await expect(page.locator('#player')).toBeHidden();
+  expect(starts).toHaveLength(0);
+  expect(await read(page)).toEqual(entries);
+  await card.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#playing-title')).toHaveText('3 серия');
+});
+
+test('home keeps one card for a series and separates its name, artwork, episode and time', async ({ page }) => {
+  const entries = [
+    entry(2, 48, { torrentTitle: 'Бегущий по лезвию 2099 / Blade Runner 2099 [S01] WEB-DL', poster: '/mock/poster/tv-1.svg' }),
+    entry(1, 30),
+  ];
+  await seed(page, entries);
+  await page.goto('/');
+  const card = page.locator('.continue-card');
+  await expect(card).toHaveCount(1);
+  await expect(card.locator('.continue-name')).toHaveText('Бегущий по лезвию 2099');
+  await expect(card.locator('.continue-episode')).toContainText('2 серия');
+  await expect(card.locator('img')).toHaveAttribute('src', entries[0].poster);
+  await expect(card.locator('.continue-action')).toContainText('0:48');
+  await expect(card.locator('.continue-track span')).toHaveAttribute('style', /48%/);
+  for (const [width, height] of [[1920, 1080], [1280, 720], [360, 740]]) {
+    await page.setViewportSize({width, height});
+    expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
 });
 
 test('history filters and undo work with the remote and BACK cancels clearing all entries', async ({ page }) => {

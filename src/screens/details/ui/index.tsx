@@ -6,7 +6,12 @@ import { WatchlistButton } from '../../../app/ui/watchlist-button';
 import { withViewModel } from 'mobx-view-model-solid';
 import { DetailsVM } from '../model';
 import { TorrentResults } from '../../../app/ui/torrent-results';
+import { MovieMetadata } from './metadata';
+import { TitleComments } from '../../../app/ui/title-comments';
+import { titleInfoQuery } from '../../../app/ui/title-info/model';
 import { TitleInfo } from '../../../app/ui/title-info';
+import './style.css';
+
 export const Details = withViewModel(DetailsVM, ({ model }) => {
   return (
     <div
@@ -15,8 +20,8 @@ export const Details = withViewModel(DetailsVM, ({ model }) => {
       }}
     >
       <div id="detail-summary">
-        <Show when={model.globals.otherTitles.length}>
-          <Portal mount={document.getElementById('screen-header-tools')!}>
+        <Portal mount={document.getElementById('screen-header-tools')!}>
+          <Show when={model.globals.otherTitles.length}>
             <ShuffleButton
               again
               onPick={() =>
@@ -26,8 +31,15 @@ export const Details = withViewModel(DetailsVM, ({ model }) => {
                 )
               }
             />
-          </Portal>
-        </Show>
+          </Show>
+          <button class="btn" onClick={model.back}>
+            {model.globals.detailOrigin === 'catalog'
+              ? 'В каталог'
+              : model.globals.detailOrigin === 'watchlist'
+                ? 'К списку'
+                : 'На главную'}
+          </button>
+        </Portal>
         <Show when={model.item}>
           {(item) => (
             <>
@@ -44,13 +56,8 @@ export const Details = withViewModel(DetailsVM, ({ model }) => {
                   <PosterImage src={item().poster} lazy />
                 </div>
                 <div class="movie-detail-body">
-                  <div class="eyebrow">
-                    {item().type === 'tv' ? 'СЕРИАЛ' : 'ФИЛЬМ'}
-                  </div>
                   <h2 class="movie-name">{item().title}</h2>
-                  <p class="movie-metadata">
-                    {(item().metadata || '').replace(item().title, '').trim()}
-                  </p>
+                  <MovieMetadata item={item()} />
                   <p class="movie-description">
                     {model.loading
                       ? 'Загружаем описание…'
@@ -76,25 +83,24 @@ export const Details = withViewModel(DetailsVM, ({ model }) => {
                     >
                       Ещё источники
                     </button>
-                    <button class="btn" onClick={model.back}>
-                      {model.globals.detailOrigin === 'catalog'
-                        ? 'В каталог'
-                        : model.globals.detailOrigin === 'watchlist'
-                          ? 'К списку'
-                          : 'На главную'}
-                    </button>
                   </div>
+                  <TitleInfo />
                 </div>
               </div>
+              <Show when={!model.loading}>
+                <TitleComments
+                  globals={model.globals}
+                  item={item()}
+                  query={titleInfoQuery(item())}
+                  preview
+                />
+              </Show>
             </>
           )}
         </Show>
       </div>
-      <Show when={model.item}>
-        <TitleInfo />
-      </Show>
       <section class="detail-torrents">
-        <Show when={!model.results.length}>
+        <Show when={!model.results.length && !model.error}>
           <h2>Раздачи</h2>
         </Show>
         <Show
@@ -104,7 +110,7 @@ export const Details = withViewModel(DetailsVM, ({ model }) => {
             !model.results.length
           }
         >
-          <button class="btn" onClick={model.runSearch}>
+          <button class="btn" onClick={() => model.runSearch(true)}>
             Найти раздачи
           </button>
         </Show>
@@ -115,14 +121,17 @@ export const Details = withViewModel(DetailsVM, ({ model }) => {
               (model.item?.provider !== 'filmix' || model.status)
             }
           >
-            <p class={model.error ? 'error-text' : 'muted'}>
-              {model.status || 'Ничего не найдено. Попробуйте другое название.'}
-            </p>
-            <Show when={model.error}>
-              <button class="btn" onClick={model.runSearch}>
-                Повторить поиск
-              </button>
-            </Show>
+            <div class="release-status">
+              <p role="status" class="muted">
+                {model.status ||
+                  'Ничего не найдено. Попробуйте другое название.'}
+              </p>
+              <Show when={model.error}>
+                <button class="btn" onClick={() => model.runSearch(true)}>
+                  Повторить поиск
+                </button>
+              </Show>
+            </div>
           </Show>
           <Show when={model.results.length}>
             <TorrentResults model={model} />

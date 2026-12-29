@@ -146,6 +146,19 @@ export class Globals {
   originalLink = '';
   torrent: Torrent | null = null;
   files: MediaFile[] = [];
+  // Before filtering by season or voice on the files screen.
+  seriesFiles?: MediaFile[];
+  get playbackPoster() {
+    const saved = this.filesRequest?.resume?.poster;
+    if (saved) return saved;
+    if (
+      this.filesOrigin === 'details' ||
+      (this.filesOrigin === 'online' &&
+        this.onlineSession?.origin === 'details')
+    )
+      return this.detailItem?.poster;
+    if (this.filesOrigin === 'filmix-search') return this.filmixContext?.poster;
+  }
   filesRequest: FilesRequest | null = null;
   player?: PlayerVM;
   private client = new APIClient();

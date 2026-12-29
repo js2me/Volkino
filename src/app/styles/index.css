@@ -742,39 +742,74 @@ h1.file-page-title {
   padding-bottom: 8px;
 }
 .continue-card {
-  position: relative;
-  flex: 0 0 350px;
-  width: 350px;
-  min-height: 135px;
-  padding: 20px;
+  display: flex;
+  align-items: center;
+  flex: 0 0 360px;
+  width: 360px;
+  min-height: 150px;
+  padding: 12px;
   margin-right: 18px;
   text-align: left;
   border: 2px solid var(--color-border);
-  border-radius: 6px;
+  border-radius: 12px;
   background: var(--color-surface);
 }
 .continue-card:focus {
   border-color: var(--color-accent);
+  background: var(--color-surface-active);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
+}
+.continue-card .poster-art {
+  flex: 0 0 80px;
+  height: 120px;
+  margin-right: 10px;
+  background: var(--color-surface-raised);
+}
+.continue-card .poster-fallback {
+  font-size: 32px;
+}
+.continue-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 6px;
 }
 .continue-name {
-  display: block;
-  font-size: 20px;
-  height: 48px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 21px;
   line-height: 1.2;
   overflow: hidden;
-  margin-bottom: 12px;
+  overflow-wrap: break-word;
 }
-.continue-card .muted {
-  font-size: 16px;
+.continue-episode {
+  margin-top: 4px;
+  font-size: 18px;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.continue-action {
+  display: flex;
+  align-items: center;
+  margin-top: 12px;
+  font-size: 17px;
+  color: var(--color-accent-bright);
+  font-variant-numeric: tabular-nums;
+}
+.continue-action svg {
+  margin-right: 7px;
+  flex-shrink: 0;
 }
 .continue-track {
-  display: block;
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: var(--color-border);
+  margin-top: 8px;
+  height: 5px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--color-border-strong);
 }
 .continue-track span {
   display: block;
@@ -837,8 +872,8 @@ h1.file-page-title {
   }
 
   .continue-card {
-    flex-basis: 290px;
-    width: 290px;
+    flex-basis: 310px;
+    width: 310px;
   }
   .movie-details > .poster-art {
     flex-basis: 220px;

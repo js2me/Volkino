@@ -10,6 +10,22 @@ import { VM } from '../../../shared/lib/mobx';
 import { titleSearchParams, type CatalogItem } from '../../../globals/catalog';
 import type { TitleSummary, TitleRating } from '../../services/online';
 
+export function titleInfoQuery(
+  item: CatalogItem | null | undefined,
+  director?: string,
+) {
+  if (!item || (!item.id && !item.year)) return '';
+  return (
+    'key=' +
+    encodeURIComponent(item.id) +
+    titleSearchParams({
+      ...item,
+      originalTitle: item.originalTitle || item.searchTitle,
+    }) +
+    (director ? '&director=' + encodeURIComponent(director) : '')
+  );
+}
+
 interface Source extends TitleSummary {
   source: string;
   title: string;
@@ -83,17 +99,7 @@ export class TitleInfoVM extends VM<{
   }
   get query() {
     const item = this.item;
-    if (!item || (!item.id && !item.year)) return '';
-    const director = this.payload?.local?.director;
-    return (
-      'key=' +
-      encodeURIComponent(item.id) +
-      titleSearchParams({
-        ...item,
-        originalTitle: item.originalTitle || item.searchTitle,
-      }) +
-      (director ? '&director=' + encodeURIComponent(director) : '')
-    );
+    return titleInfoQuery(item, this.payload?.local?.director);
   }
   get response() {
     const local = this.payload?.local;

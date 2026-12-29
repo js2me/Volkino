@@ -16,6 +16,7 @@ export interface HistoryItem {
   title: string;
   fileName: string;
   episodeLabel?: string;
+  poster?: string;
   torrentTitle: string;
   link: string;
   position: number;

@@ -12,6 +12,7 @@
   min-height: 52px;
   padding: 12px 18px;
   font-size: 18px;
+  border-radius: 10px;
 }
 .title-info-actions {
   display: flex;
@@ -39,35 +40,104 @@
   border-color: var(--color-accent);
   background: var(--color-surface-active);
 }
+#title-info-panel {
+  margin-top: 16px;
+  padding: 18px;
+  background: var(--color-sidebar);
+  border-radius: 14px;
+}
+
 .title-ratings {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(214px, 1fr));
   grid-gap: 12px;
-  margin: 20px 0;
+  margin-bottom: 16px;
 }
+
 .title-score {
   display: flex;
-  flex-direction: column;
-  padding: 14px 18px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   background: var(--color-surface);
-  border-radius: 8px;
+  border-radius: 10px;
+  padding: 12px 14px;
   font-size: 18px;
 }
-.title-score strong {
-  display: block;
-  margin: 6px 0;
-  font-size: 30px;
-  color: var(--color-accent-bright);
+
+.rating-brand {
+  display: inline-block;
+  padding: 3px 6px;
+  font-size: 0.88em;
+  font-weight: bold;
+  line-height: 1.2;
+  border-radius: 5px;
+  background: var(--color-surface-raised);
+  color: var(--color-text);
 }
+
+.rating-brand[data-rating="IMDb"] {
+  background: #f5c518;
+  color: #141414;
+  letter-spacing: -0.04em;
+}
+
+.rating-brand[data-rating="TMDB"] {
+  background: linear-gradient(105deg, #90cea1, #01b4e4);
+  color: #032541;
+  letter-spacing: 0.08em;
+}
+
+.rating-brand[data-rating="Кинопоиск"] {
+  background: #ff6500;
+  color: #17120f;
+}
+
+.rating-brand[data-rating="Rotten Tomatoes"] {
+  background: #b92013;
+  color: white;
+}
+
+.rating-brand[data-rating="Metacritic"] {
+  color: #ffcf32;
+  background: #141414;
+}
+
+.rating-brand[data-rating="Letterboxd"] {
+  color: #fff;
+  background: #14181c;
+  border-bottom: 3px solid #00e054;
+}
+
+.rating-brand[data-rating="★"] {
+  color: var(--color-warning);
+  padding: 0;
+  background: transparent;
+}
+
+.title-score strong {
+  font-size: 1.3em;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
 .title-score strong span,
 .title-score small,
 .title-facts span {
   color: var(--color-text-muted);
   font-weight: normal;
 }
+
+.title-score small {
+  width: 100%;
+  margin-top: 6px;
+  font-size: 0.9em;
+}
+
 .title-score strong span {
   font-size: 0.7em;
 }
+
 .title-providers {
   display: flex;
   flex-wrap: wrap;
@@ -92,20 +162,26 @@
 .title-facts .title-description {
   margin-top: 12px;
 }
+.title-unavailable {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
 .title-unavailable p {
-  margin: 16px 0 10px;
+  margin: 8px 16px 8px 0;
 }
 @media (max-width: 850px), (any-pointer: coarse) {
   html:not([data-device="tv"]) .title-ratings {
-    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
     grid-gap: 10px;
   }
   html:not([data-device="tv"]) .title-score {
     padding: 10px;
     font-size: 15px;
   }
-  html:not([data-device="tv"]) .title-score strong {
-    font-size: 25px;
+  html:not([data-device="tv"]) #title-info-panel {
+    padding: 12px;
   }
   html:not([data-device="tv"]) .title-info .btn {
     padding: 10px 12px;
