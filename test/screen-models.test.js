@@ -3,15 +3,33 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {boot}=require('./helpers/models');
 
-test('Filmix screen owns errors and retries; leaving ignores a pending response',t=>{
- const h=boot(t);h.globals.filmixSearch('Test');const first=h.screen;
- assert.equal(first.globals,h.globals);assert.equal(first.loading,true);
- h.reply('filmix/search',null,new Error('Offline'));assert.equal(first.error,'Offline');assert.equal(first.loading,false);
- first.load();h.reply('filmix/search',{results:[{id:42,title:'Test'}]});assert.equal(first.error,'');assert.equal(first.results.length,1);
- first.load();h.globals.change('search');h.reply('filmix/search',{results:[{id:99,title:'Late'}]});assert.equal(first.results.length,0);assert.equal(h.globals.filmixResults[0].id,42);
+test('Filmix retries independently and late results cannot replace a new query', t => {
+ const h=boot(t);
+ h.app.navigate('search');
+ const search=h.screen;
+ search.search('Test');
+ h.reply('filmix/search',null,new Error('Offline'));
+ assert.equal(search.tabs.error,'Offline');
+ search.retryFilmix();
+ assert.equal(h.requests.filter(r=>r.route.startsWith('search?')).length,1);
+ search.search('Second');
+ h.reply('filmix/search',{results:[{id:99,title:'Late'}]});
+ assert.equal(search.tabs.filmix.length,0);
+ h.reply('filmix/search',{results:[{id:42,title:'Second'}]});
+ assert.equal(search.tabs.filmix[0].id,42);
 });
 test('returning from Filmix files restores cached search without another request',t=>{
- const h=boot(t);h.globals.filmixSearch('Test');h.reply('filmix/search',{results:[{id:42,title:'Test'}]});h.screen.open(h.screen.results[0]);h.globals.returnToResults();assert.equal(h.globals.view,'filmix-search');assert.equal(h.screen.results[0].id,42);assert.equal(h.requests.filter(r=>r.route.startsWith('filmix/search')).length,1);
+ const h=boot(t);
+ h.app.navigate('search');
+ h.screen.search('Test');
+ h.reply('search?',{results:[]});
+ h.reply('filmix/search',{results:[{id:42,title:'Test'}]});
+ assert.equal(h.screen.activeSource,'filmix');
+ h.screen.openFilmix(h.screen.tabs.filmix[0],0);
+ h.globals.returnToResults();
+ assert.equal(h.globals.view,'search');
+ assert.equal(h.screen.tabs.filmix[0].id,42);
+ assert.equal(h.requests.filter(r=>r.route.startsWith('filmix/search')).length,1);
 });
 test('Files screen ignores stale retry results and responses after unmount',t=>{
  const h=boot(t);h.globals.openTorrentLink('magnet:first','First');const first=h.screen;first.load();

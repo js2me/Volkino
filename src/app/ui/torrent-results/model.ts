@@ -7,7 +7,10 @@ import {
 } from 'mobx';
 import type { ViewModelParams } from 'mobx-view-model';
 import { VM } from '../../../shared/lib/mobx';
-import type { SearchResult } from '../../../shared/types/screens';
+import type { CatalogItem } from '../../../globals/catalog';
+import type { FilmixResult } from '../../services/types';
+import { isTitle } from '../../services/search-history';
+import type { SearchResult, ResultSource } from '../../../shared/types/screens';
 
 interface ReleasePage {
   results: SearchResult[];
@@ -56,6 +59,11 @@ export abstract class TorrentResultsVM extends VM {
     this.results = this.globals.state.results;
     makeObservable(this, {
       results: observable.ref,
+      tabs: computed,
+      activeSource: computed,
+      switchSource: action,
+      retryFilmix: action.bound,
+      savePosition: action,
       status: computed,
       pending: computed,
       error: computed,
@@ -66,6 +74,147 @@ export abstract class TorrentResultsVM extends VM {
       setSort: action,
       setFilters: action,
     });
+  }
+
+  get tabs() {
+    return this.globals.state.searchStatus?.tabs;
+  }
+  get activeSource(): ResultSource {
+    return this.tabs?.selected || 'torrent';
+  }
+
+  protected loadFilmix({
+    item,
+    restart,
+    selected,
+  }: {
+    item?: CatalogItem | null;
+    restart?: boolean;
+    selected?: ResultSource;
+  } = {}) {
+    const { searchStatus: status, query } = this.globals.state;
+    if (!status?.route) return;
+    if (!restart && status.tabs && !status.tabs.loading) return;
+    const direct =
+      item?.provider === 'filmix' && /^filmix:[1-9]\d*$/.test(item.id);
+    status.tabs = {
+      selected: selected ?? status.tabs?.selected,
+      positions: status.tabs?.positions || {},
+      filmix: direct
+        ? [
+            {
+              id: Number(item.id.slice(7)),
+              title: item.title,
+              year: item.year,
+              originalTitle: item.originalTitle,
+            },
+          ]
+        : [],
+      loading: !direct && isTitle(query),
+      error: '',
+    };
+    if (status.tabs.loading) this.requestFilmix();
+    else this.autoSelect();
+  }
+
+  retryFilmix() {
+    const tabs = this.tabs;
+    if (!tabs || tabs.loading || !tabs.error) return;
+    tabs.error = '';
+    tabs.loading = true;
+    this.requestFilmix();
+    this.focusSource(false);
+  }
+
+  private requestFilmix() {
+    const tabs = this.tabs;
+    const route = this.globals.state.searchStatus?.route;
+    if (!tabs || !route) return;
+    this.globals.api<{ results: FilmixResult[] }>(
+      'filmix/' + route,
+      null,
+      (error, data) => {
+        if (this.unmountSignal.aborted || tabs !== this.tabs) return;
+        runInAction(() => {
+          tabs.loading = false;
+          if (error || !Array.isArray(data?.results))
+            tabs.error = error?.message || 'Не удалось получить результаты';
+          else tabs.filmix = data.results;
+          this.autoSelect();
+        });
+      },
+    );
+  }
+
+  private autoSelect() {
+    const tabs = this.tabs;
+    if (
+      !tabs ||
+      tabs.selected ||
+      this.pending ||
+      this.results.length ||
+      !tabs.filmix.length
+    )
+      return;
+    const focused = this.root
+      ?.querySelector('.result-tabs')
+      ?.contains(document.activeElement);
+    tabs.selected = 'filmix';
+    if (focused) this.focusSource(true);
+  }
+
+  savePosition(index: number) {
+    if (this.tabs)
+      this.tabs.positions[this.activeSource] = {
+        index,
+        scroll: document.getElementById('main')?.scrollTop || 0,
+      };
+  }
+
+  protected restorePosition(root: HTMLElement) {
+    const position = this.tabs?.positions[this.activeSource];
+    if (!position) return false;
+    const rows = root.querySelectorAll<HTMLElement>('.result-tabs .torrent');
+    const row = rows[Math.min(position.index, rows.length - 1)];
+    if (!row) return false;
+    row.focus({ preventScroll: true });
+    const main = document.getElementById('main');
+    if (main) main.scrollTop = position.scroll;
+    return true;
+  }
+
+  private focusSource(rows: boolean) {
+    this.afterRender((root) => {
+      if (rows && this.restorePosition(root)) return;
+      const first =
+        rows &&
+        root.querySelector<HTMLElement>(
+          '.result-tabs .torrent, .result-tabs .release-status button',
+        );
+      (
+        first ||
+        root.querySelector<HTMLElement>('.result-tabs [aria-selected="true"]')
+      )?.focus();
+    });
+  }
+
+  switchSource(source: ResultSource, fromRow = false) {
+    if (!this.tabs) return;
+    const active = document.activeElement;
+    const index =
+      active && this.root
+        ? Array.from(
+            this.root.querySelectorAll('.result-tabs .torrent'),
+          ).indexOf(active)
+        : -1;
+    if (index >= 0) this.savePosition(index);
+    this.tabs.selected = source;
+    this.focusSource(fromRow);
+  }
+
+  openFilmix(item: FilmixResult, index: number) {
+    this.savePosition(index);
+    this.globals.openFilmix(item.id, item.title);
   }
 
   get status() {
@@ -117,6 +266,7 @@ export abstract class TorrentResultsVM extends VM {
     session.results = this.results;
     session.searchStatus = {
       ...(options.resetFilters ? {} : previous),
+      tabs: same ? previous?.tabs : undefined,
       route,
       pending: true,
       error: false,
@@ -157,7 +307,8 @@ export abstract class TorrentResultsVM extends VM {
               ? 'Не удалось обновить список. Оставлены предыдущие результаты.'
               : data?.notice,
           };
-          if (focus) {
+          this.autoSelect();
+          if (focus && this.activeSource === 'torrent') {
             this.afterRender((root) => {
               if (
                 document.activeElement !== document.body &&
@@ -176,9 +327,9 @@ export abstract class TorrentResultsVM extends VM {
                 rows[selected] ||
                 rows[0] ||
                 root.querySelector<HTMLElement>(
-                  '#torrent-quality, .release-status button, #search-results > button',
+                  '#torrent-quality, .release-status button',
                 ) ||
-                root.querySelector<HTMLElement>('#query')
+                root.querySelector<HTMLElement>('#torrent-tab')
               )?.focus();
             });
           } else if (!wait && (active === origin || active === document.body))

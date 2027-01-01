@@ -31,11 +31,10 @@ test('source schema controls filters and Filmix opens playback without VilkaDB',
   await expect(page.locator('.movie-description')).not.toHaveText(
     'Загружаем описание…',
   );
-  await page
-    .getByRole('button', { name: 'Смотреть через Filmix', exact: true })
-    .click();
+  await page.locator('#filmix-tab').click();
+  await page.locator('#filmix-results .torrent').first().click();
   await expect(page.locator('.file-card')).toHaveCount(1);
-  expect(requests).not.toContain('/api/search');
+  expect(requests).toContain('/api/search');
   expect(requests).not.toContain('/api/filmix/search');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'В каталог', exact: true }).click();

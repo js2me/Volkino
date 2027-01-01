@@ -1,15 +1,20 @@
+html:not([data-device="tv"]) .search-screen .search-form {
+  flex-wrap: nowrap;
+  margin-left: 0;
+}
+html:not([data-device="tv"]) .search-screen .search-form .input {
+  flex: 1 1 0;
+  margin: 0;
+}
+html:not([data-device="tv"]) .search-screen .search-form .btn {
+  flex: none;
+}
 .search-screen .search-form .input {
   min-width: 0;
 }
 .search-screen .search-form .btn {
   min-width: auto;
   white-space: nowrap;
-}
-@media (max-width: 540px) {
-  html:not([data-device="tv"]) .search-form #open-online {
-    flex-basis: 100%;
-    margin-top: 10px;
-  }
 }
 .search-history {
   max-width: 1200px;

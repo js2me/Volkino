@@ -53,7 +53,9 @@ test('returning to a saved title while Filmix is loading restarts only interrupt
   const h = boot(t);
   h.globals.openItem(movie, 'watchlist');
   h.globals.toggleWatchlist(movie);
-  h.screen.filmix();
+  h.reply('filmix/search',{results:[{id:42,title:movie.title}]});
+  h.screen.switchSource('filmix');
+  h.screen.openFilmix(h.screen.tabs.filmix[0],0);
   h.globals.back();
   assert.equal(h.globals.view, 'details');
   h.reply('catalog/item?', { ...movie, description: 'Устаревшие данные' });
@@ -64,7 +66,8 @@ test('returning to a saved title while Filmix is loading restarts only interrupt
   h.reply('search?', { results: [{ title: 'Фильм 1080p' }] });
   assert.equal(h.globals.watchlist.items[0].description, 'Описание');
   assert.equal(h.screen.results[0].title, 'Фильм 1080p');
-  h.screen.filmix();
+  h.screen.switchSource('filmix');
+  h.screen.openFilmix(h.screen.tabs.filmix[0],0);
   h.globals.back();
   assert.equal(h.requests.filter(req => req.route.startsWith('catalog/item?')).length, 2);
   assert.equal(h.requests.filter(req => req.route.startsWith('search?')).length, 2);

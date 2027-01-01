@@ -16,19 +16,16 @@ test('recent searches replay in the original source and support remote deletion 
   await query.press('Enter');
   await expect(page.locator('#search-results .torrent').first()).toBeFocused();
   await query.fill('Солярис');
-  await page.getByRole('button', { name: 'Filmix', exact: true }).click();
-  await expect(page.locator('#content')).toContainText('Filmix · Солярис');
-  await page.keyboard.press('Escape');
-  await expect(query).toHaveValue('Солярис');
-  await expect(page.locator('#search-results .torrent')).toHaveCount(0);
-
+  await query.press('Enter');
+  await expect(page.locator('#filmix-tab')).toBeEnabled();
   await openSearch(page);
-  await expect(recent).toHaveText([/Солярис.*Filmix/, /Дюна.*Раздачи/]);
+  await expect(recent).toHaveText([/Солярис.*Поиск/, /Дюна.*Поиск/]);
   await page.keyboard.press('ArrowDown');
   await expect(recent.first()).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#content')).toContainText('Filmix · Солярис');
-  await page.keyboard.press('Escape');
+  await expect(query).toHaveValue('Солярис');
+  await expect(page.locator('#filmix-tab')).toBeEnabled();
+  await openSearch(page);
   await expect(recent).toHaveCount(2);
   await recent.first().focus();
   await page.keyboard.press('ArrowRight');

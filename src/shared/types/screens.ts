@@ -1,3 +1,4 @@
+import type { FilmixResult } from '../../app/services/types';
 import type { CatalogItem } from '../../globals/catalog';
 import type { OnlineRef } from '../../app/services/online';
 
@@ -55,6 +56,15 @@ export interface ServerTorrent {
   stat_string: string;
 }
 
+export type ResultSource = 'torrent' | 'filmix';
+export interface ResultTabs {
+  selected?: ResultSource;
+  positions: Partial<Record<ResultSource, { index: number; scroll: number }>>;
+  filmix: FilmixResult[];
+  loading: boolean;
+  error: string;
+}
+
 export interface AppSession {
   homeData: HomeData | null;
   homeScroll: number;
@@ -70,6 +80,6 @@ export interface AppSession {
     notice?: string;
     quality?: string;
     seeded?: boolean;
-    selection?: { index: number; scroll: number };
+    tabs?: ResultTabs;
   } | null;
 }

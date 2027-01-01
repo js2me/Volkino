@@ -41,6 +41,7 @@ test('title info is opt-in and the remote can switch, collapse and restore the c
   await page.keyboard.press('Enter');
   const providers = page.locator('.title-providers button');
   await expect(page.locator('.title-score')).toHaveCount(2);
+  await expect(providers).toHaveText(['Cinemeta', 'CUB']);
   expect(requests).toEqual([{
     key: 'tmdb:tv:1', title: 'За горизонтом (сериал)', originalTitle: 'За горизонтом', type: 'tv', year: '2026',
   }]);
@@ -160,6 +161,7 @@ for (const width of [1280, 1920]) {
     await page.keyboard.press('ArrowDown');
     await expect(page.locator('.title-info-toggle')).toBeFocused();
     const releases = page.locator('.detail-torrents');
+    await page.locator('#torrent-tab').click();
     await expect(releases).toContainText('Поиск раздач временно недоступен.');
     await expect(releases).not.toContainText('502');
     await page.unroute('**/api/search?**');

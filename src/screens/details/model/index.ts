@@ -24,7 +24,6 @@ export class DetailsVM extends TorrentResultsVM {
       runSearch: action.bound,
       searchByName: action,
       openTorrent: action.bound,
-      filmix: action.bound,
       back: action.bound,
     });
   }
@@ -32,20 +31,13 @@ export class DetailsVM extends TorrentResultsVM {
     const item = this.item;
     if (!item) return;
     const status = this.globals.state.searchStatus;
-    // Opening Filmix can interrupt either request. On BACK, restart only
-    // unfinished requests and keep any results the viewer already filtered.
-    if (status?.pending || (!status && item.provider !== 'filmix'))
-      this.runSearch();
+    if (!status || status.pending) this.runSearch();
+    else this.loadFilmix({ item });
     if (this.globals.detailsNeedsLoad) this.loadDetails(item);
     this.afterRender((root) => {
       if (this.globals.restoreOnlineFocus(root)) return;
-      const rows = root.querySelectorAll<HTMLButtonElement>(
-        '#search-results .torrent',
-      );
-      (
-        rows[Math.min(this.globals.detailTorrentIndex, rows.length - 1)] ||
-        root.querySelector<HTMLButtonElement>('button')
-      )?.focus();
+      if (this.restorePosition(root)) return;
+      root.querySelector<HTMLButtonElement>('button')?.focus();
       const main = document.getElementById('main');
       if (main) main.scrollTop = this.globals.detailScroll;
     });
@@ -82,37 +74,21 @@ export class DetailsVM extends TorrentResultsVM {
             titleSearchParams(item) !== titleSearchParams(this.item)
           ) {
             this.globals.state.query = query;
-            // Filmix stays opt-in. Refine a lookup the viewer already requested.
-            if (
-              item.provider !== 'filmix' ||
-              this.globals.state.searchStatus?.route
-            )
-              this.runSearch();
+            this.runSearch();
           }
         });
       },
     );
   }
-  runSearch(fromButton = false) {
+  runSearch() {
+    // A more precise catalog title should not change the user's tab.
+    const selected = this.tabs?.selected;
     this.loadReleases(
       'search?q=' +
         encodeURIComponent(this.globals.state.query) +
         (this.item ? titleSearchParams(this.item) : ''),
-      {
-        refresh: fromButton,
-        onFirst: () => {
-          if (fromButton)
-            this.afterRender((root) => {
-              if (document.activeElement !== document.body) return;
-              (
-                root.querySelector<HTMLElement>(
-                  '.release-status button, #search-results .torrent',
-                ) || root.querySelector<HTMLElement>('.title-info-toggle')
-              )?.focus();
-            });
-        },
-      },
     );
+    this.loadFilmix({ item: this.item, selected });
   }
   searchByName() {
     if (!this.item) return;
@@ -129,14 +105,8 @@ export class DetailsVM extends TorrentResultsVM {
   }
   openTorrent(result: SearchResult, index: number) {
     this.globals.detailScroll = document.getElementById('main')?.scrollTop || 0;
-    this.globals.detailTorrentIndex = index;
+    this.savePosition(index);
     this.globals.openTorrentLink(result.magnet, result.title);
-  }
-  filmix() {
-    if (this.item?.provider === 'filmix')
-      this.globals.openFilmix(Number(this.item.id.slice(7)), this.item.title);
-    else if (this.item)
-      this.globals.filmixSearch(preferredTitle(this.item), this.item);
   }
   back() {
     this.globals.change(this.globals.detailOrigin);

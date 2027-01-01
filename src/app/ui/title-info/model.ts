@@ -88,7 +88,7 @@ export class TitleInfoVM extends VM<{
       this.expanded &&
       this.data &&
       detailItem &&
-      (view === 'files' || view === 'filmix-search' || view === 'online')
+      (view === 'files' || view === 'online')
     ) {
       returning.set(detailItem, { data: this.data, provider: this.provider });
     }
@@ -125,9 +125,11 @@ export class TitleInfoVM extends VM<{
     return Array.from(ratings.values());
   }
   get descriptions() {
-    return (this.response?.sources || []).filter(
+    const sources = (this.response?.sources || []).filter(
       (source) => source.facts.length || source.description,
     );
+    const alternatives = sources.filter((source) => source.source !== 'Filmix');
+    return alternatives.length ? alternatives : sources;
   }
   get current() {
     return (

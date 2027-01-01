@@ -1,6 +1,6 @@
 export interface RecentSearch {
   query: string;
-  source: 'torrent' | 'filmix' | 'online';
+  source: 'torrent' | 'online';
 }
 export interface SearchHistory {
   enabled: boolean;
@@ -33,10 +33,11 @@ export function recentSearches(value: unknown): RecentSearch[] {
       continue;
     const query = item.query.trim();
     if (!isTitle(query)) continue;
-    const id = item.source + ':' + query.toLowerCase().replace(/\s+/g, ' ');
+    const source = item.source === 'online' ? 'online' : 'torrent';
+    const id = source + ':' + query.toLowerCase().replace(/\s+/g, ' ');
     if (seen.has(id)) continue;
     seen.add(id);
-    items.push({ query, source: item.source });
+    items.push({ query, source });
     if (items.length === limit) break;
   }
   return items;

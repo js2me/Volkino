@@ -21,26 +21,18 @@ export class SearchVM extends TorrentResultsVM {
   private suggestionRequest = 0;
   protected didMount() {
     const status = this.globals.state.searchStatus;
-    const selection = status?.selection;
     if (status?.pending && status.route) this.loadReleases(status.route);
+    if (status?.route) this.loadFilmix();
     this.afterRender((root) => {
       if (this.globals.restoreOnlineFocus(root)) return;
-      const row =
-        selection &&
-        root.querySelectorAll<HTMLButtonElement>('#search-results .torrent')[
-          selection.index
-        ];
-      if (row) {
-        row.focus({ preventScroll: true });
-        const main = document.getElementById('main');
-        if (main) main.scrollTop = selection.scroll;
-      } else root.querySelector<HTMLInputElement>('#query')?.focus();
+      if (!this.restorePosition(root))
+        root.querySelector<HTMLInputElement>('#query')?.focus();
     });
   }
   private restoreFocus() {
     this.afterRender((root) => {
       const target = root.querySelector<HTMLButtonElement>(
-        '#search-results .torrent, #search-results > button',
+        '#search-results .torrent, #filmix-results .torrent, .release-status button',
       );
       (target || root.querySelector<HTMLInputElement>('#query'))?.focus();
     });
@@ -61,7 +53,6 @@ export class SearchVM extends TorrentResultsVM {
       dismissSuggestions: action,
       setQuery: action,
       search: action,
-      filmix: action,
       online: action,
       openTorrent: action,
     });
@@ -100,8 +91,7 @@ export class SearchVM extends TorrentResultsVM {
     });
   }
   repeat(item: RecentSearch) {
-    if (item.source === 'filmix') this.filmix(item.query);
-    else if (item.source === 'online') this.online(item.query);
+    if (item.source === 'online') this.online(item.query);
     else this.search(item.query);
   }
   setQuery(query: string) {
@@ -131,18 +121,14 @@ export class SearchVM extends TorrentResultsVM {
     this.suggestionRequest++;
     this.suggestions = [];
   }
-  private submit(query: string, source: RecentSearch['source']) {
+  search(query = this.query) {
     this.dismissSuggestions();
     this.query = query.trim();
     if (this.query.length < 2) {
       this.globals.toast('Введите хотя бы два символа');
-      return false;
+      return;
     }
-    this.remember(source);
-    return true;
-  }
-  search(query = this.query) {
-    if (!this.submit(query, 'torrent')) return;
+    this.remember('torrent');
     const submittedQuery = this.query;
     const session = this.globals.state;
     const refresh = this.searched && session.query === submittedQuery;
@@ -155,11 +141,7 @@ export class SearchVM extends TorrentResultsVM {
         if (submittedQuery === this.query) this.restoreFocus();
       },
     });
-  }
-  filmix(query = this.query) {
-    if (!this.submit(query, 'filmix')) return;
-    this.saveQuery();
-    this.globals.filmixSearch(this.query);
+    this.loadFilmix({ restart: true });
   }
   online(query = this.query) {
     this.dismissSuggestions();
@@ -183,12 +165,7 @@ export class SearchVM extends TorrentResultsVM {
     session.query = this.query;
   }
   openTorrent(result: SearchResult, index: number) {
-    const status = this.globals.state.searchStatus;
-    if (status)
-      status.selection = {
-        index,
-        scroll: document.getElementById('main')?.scrollTop || 0,
-      };
+    this.savePosition(index);
     this.globals.openSearch(result);
   }
   protected willUnmount() {

@@ -54,7 +54,7 @@
 
 #detail-summary .detail-actions {
   display: grid;
-  grid-template-columns: auto auto auto;
+  grid-template-columns: auto auto;
   justify-content: start;
   grid-gap: 16px;
   margin: 0 0 16px;
@@ -104,10 +104,6 @@
   #detail-summary .detail-actions {
     grid-template-columns: 1fr 1fr;
     grid-gap: 12px;
-  }
-
-  #detail-summary .detail-actions .primary {
-    grid-column: 1 / -1;
   }
 
   #detail-summary .detail-actions .btn,

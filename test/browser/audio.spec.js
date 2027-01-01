@@ -143,7 +143,7 @@ test('Filmix playback uses the same audio processor', async ({ page }) => {
   await config(page, 'moderate');
   await page.goto('/');
   await page.locator('.home-section .poster-card').first().click();
-  await page.getByRole('button', { name: 'Смотреть через Filmix', exact: true }).click();
+  await page.locator('#filmix-tab').click();
   await page.locator('.torrent').first().click();
   await page.locator('.file-card').first().click();
   await expect(page.locator('#audio-mode-status')).toHaveText('Автофикс звука: Умеренный');

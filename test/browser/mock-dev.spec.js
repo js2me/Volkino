@@ -42,7 +42,7 @@ test('local dev runs offline: home, catalog, torrents, video, episodes and histo
 test('mock Filmix has series, voices and seasons; settings stay in memory', async ({ page }) => {
   await page.goto('/');
   await page.locator('.home-section').last().locator('.poster-card').first().click();
-  await page.getByRole('button', { name: 'Смотреть через Filmix', exact: true }).click();
+  await page.locator('#filmix-tab').click();
   await page.locator('.torrent').filter({ hasText: '(сериал)' }).first().click();
   await expect(page.locator('#filmix-season option')).toHaveCount(2);
   await expect(page.locator('#filmix-voice option')).toHaveCount(2);

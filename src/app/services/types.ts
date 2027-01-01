@@ -14,7 +14,6 @@ export type View =
   | 'settings'
   | 'magnet'
   | 'details'
-  | 'filmix-search'
   | 'online'
   | 'files';
 export interface Config {

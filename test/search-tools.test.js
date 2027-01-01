@@ -18,7 +18,7 @@ function setup(t) {
   return { ...h, search };
 }
 
-test('recent titles keep the latest spelling per source and reject bad records and links', () => {
+test('recent titles keep the latest spelling across Filmix and torrents and reject bad records and links', () => {
   const torrent = query => ({ source: 'torrent', query });
   const filmix = query => ({ source: 'filmix', query });
   assert.deepEqual(recentSearches([
@@ -26,7 +26,7 @@ test('recent titles keep the latest spelling per source and reject bad records a
     torrent('magnet:?xt=urn:btih:hash'), filmix('https://example.com/?token=secret'),
     torrent('я'.repeat(161)), torrent('  Ночной дозор   '), torrent('НОЧНОЙ   ДОЗОР'),
     filmix('Ночной дозор'), { ...torrent('Солярис'), extra: 'ignore' },
-  ]), [torrent('Ночной дозор'), filmix('Ночной дозор'), torrent('Солярис')]);
+  ]), [torrent('Ночной дозор'), torrent('Солярис')]);
   const titles = Array.from({ length: 20 }, (_, i) => torrent('Фильм ' + i));
   assert.deepEqual(recentSearches(titles), titles.slice(0, 10));
   assert.deepEqual(recentSearches({}), []);
@@ -107,7 +107,7 @@ test('changing filters and sort uses the response in memory and resets filters f
   search.setFilters('1080', true);
   search.setSort('size');
   assert.deepEqual(search.sorted.map(item => item.title), ['2', '1']);
-  assert.equal(requests.length, 1);
+  assert.deepEqual(requests.map(r => r.route.split('?')[0]), ['search', 'filmix/search']);
   assert.deepEqual(results.map(item => item.title), ['1', '2', '3', '4']);
   search.search('Другой');
   reply('search?', { results });

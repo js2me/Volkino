@@ -13,7 +13,6 @@ import { BookmarkIcon } from './ui/watchlist-button';
 import { Torrents } from '../screens/torrents/ui';
 import { Settings } from '../screens/settings/ui';
 import { Details } from '../screens/details/ui';
-import { FilmixSearch } from '../screens/filmix-search/ui';
 import { Online } from '../screens/online/ui';
 import { Files } from '../screens/files/ui';
 import { Magnet } from '../screens/magnet/ui';
@@ -347,9 +346,6 @@ const Application = withViewModel(AppVM, ({ model }) => {
                 </Match>
                 <Match when={globals.view === 'details'}>
                   <Details />
-                </Match>
-                <Match when={globals.view === 'filmix-search'}>
-                  <FilmixSearch />
                 </Match>
                 <Match when={globals.view === 'online'}>
                   <Online />

@@ -92,6 +92,7 @@ test('an empty exact match can open a broader manual search without recording th
   });
   await open(page,true);
   const title=await page.locator('.movie-name').innerText();
+  await page.locator('#torrent-tab').click();
   await page.getByRole('button',{name:'Искать по названию',exact:true}).click();
   await expect(page.locator('#query')).toHaveValue(title);
   await expect(page.locator('#search-results .torrent')).toHaveCount(1);
@@ -124,6 +125,7 @@ test('an empty fresh list restores focus when its cached quality filter disappea
   });
   await open(page,true);
   await expect.poll(()=>!!waiting).toBe(true);
+  await page.locator('#torrent-tab').click();
   await page.locator('#torrent-quality').focus();
   await waiting.fulfill({json:{results:[]}});
   await expect(page.getByRole('button',{name:'Повторить поиск'})).toBeFocused();
@@ -142,7 +144,7 @@ test('a slow search response never steals focus from navigation',async({page})=>
 });
 
 for (const filmix of [false,true]) {
-  test((filmix?'Filmix on demand':'catalog')+' refines a visible search after delayed metadata, preserving focus by hash',async({page})=>{
+  test((filmix?'Filmix':'catalog')+' refines a visible search after delayed metadata, preserving focus by hash',async({page})=>{
     let details;
     const requests=[];
     if (filmix) await page.route('**/api/catalog/home*',route=>route.fulfill({json:{
@@ -156,10 +158,6 @@ for (const filmix of [false,true]) {
     });
     await open(page,true);
     await expect.poll(()=>!!details).toBe(true);
-    if(filmix) {
-      expect(requests).toHaveLength(0);
-      await page.getByRole('button',{name:'Найти раздачи'}).click();
-    }
     const releases=page.locator('#search-results .torrent');
     await expect(releases).toHaveCount(1);
     await releases.first().focus();

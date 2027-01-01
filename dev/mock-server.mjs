@@ -167,7 +167,8 @@ export function createMockMiddleware() {
           return json(res, { sources: empty ? [] : [
             {source: 'Cinemeta', title, year, ratings: [{name: 'IMDb', value: 8, scale: 10}],
               facts: [{label: 'Жанры', value: 'Фантастика, драма'}], description: 'История о двух друзьях в экспедиции на другой планете.'},
-            {source: 'Filmix', title, year, ratings: [{name: 'Кинопоиск', value: 7.8, scale: 10}],
+            {source: 'Filmix', title, year, ratings: [], facts: [], description: 'Описание Filmix'},
+            {source: 'CUB', title, year, ratings: [{name: 'Кинопоиск', value: 7.8, scale: 10}],
               facts: [{label: 'Режиссёр', value: 'Андрей Соколов'}], description: ''},
           ], unavailable: [] });
         }

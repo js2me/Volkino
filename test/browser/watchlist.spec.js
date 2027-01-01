@@ -25,7 +25,6 @@ test('remote adds a card, shows its marker and reopens saved details during a ca
   await page.keyboard.press('Enter');
   await expect(page.locator('.movie-description')).toContainText('Демонстрационная история');
   const savedTitle = await page.locator('.movie-name').textContent();
-  await page.keyboard.press('ArrowRight');
   const save = page.locator('.detail-actions .watchlist-button');
   await expect(save).toBeFocused();
   await page.keyboard.press('Enter');
@@ -72,7 +71,9 @@ test('Filmix bookmarks from the feed keep direct playback and route BACK through
   const saved = page.locator('[data-catalog-id="filmix:101"]');
   await expect(saved).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.locator('.detail-actions .btn.primary')).toBeFocused();
+  await page.locator('#filmix-tab').click();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#filmix-results .torrent')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('#filmix-season')).toBeVisible();
   await expect(page.locator('#nav-watchlist')).toHaveAttribute('aria-current', 'page');
@@ -80,7 +81,8 @@ test('Filmix bookmarks from the feed keep direct playback and route BACK through
   await expect(page.locator('.movie-name')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(saved).toBeFocused();
-  expect(searches).toEqual([]);
+  expect(searches.length).toBeGreaterThan(0);
+  expect(searches.every(url => new URL(url).pathname === '/api/search')).toBe(true);
 });
 
 test('watchlist filters and ordering survive BACK and removal focuses a surviving neighbour', async ({ page }) => {

@@ -39,6 +39,17 @@ test('details passes original title, year and type to both searches',t=>{
  const request=h.requests.find(r=>r.route.startsWith('search?'));
  const q=new URLSearchParams(request.route.split('?')[1]);
  assert.equal(q.get('q'),'The Movie');assert.equal(q.get('title'),'Фильм');assert.equal(q.get('originalTitle'),'The Movie');assert.equal(q.get('year'),'2026');assert.equal(q.get('type'),'movie');
- h.screen.filmix();assert.equal(h.app.filmixQuery,'The Movie');assert.equal(h.app.filmixContext.id,item.id);
- h.app.filmixSearch('Manual');assert.equal(h.app.filmixContext,null);
+ assert.equal(h.requests.find(r=>r.route.startsWith('filmix/search?')).route,'filmix/'+request.route.replace('&preview=1',''));
+});
+
+test('catalog refinements keep the selected tab and ignore late Filmix results', t => {
+ const h=boot(t);
+ h.app.openItem(movie,'home');
+ h.screen.switchSource('filmix');
+ h.reply('catalog/item?',{...movie,originalTitle:'The Movie'});
+ assert.equal(h.screen.activeSource,'filmix');
+ h.reply('filmix/search?',{results:[{id:1,title:'Late'}]});
+ assert.equal(h.screen.tabs.loading,true);
+ h.reply('filmix/search?',{results:[{id:2,title:'The Movie'}]});
+ assert.equal(h.screen.tabs.filmix[0].id,2);
 });

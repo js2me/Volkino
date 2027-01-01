@@ -2,7 +2,7 @@ import { For, Show } from 'solid-js';
 import { useViewModel, withViewModel } from 'mobx-view-model-solid';
 import { SearchVM } from '../model';
 import { ScreenMessage } from '../../../app/ui/screen-message';
-import { TorrentResults } from '../../../app/ui/torrent-results';
+import { ResultTabs } from '../../../app/ui/torrent-results/tabs';
 import './style.css';
 
 function RecentQueries(props: { model: SearchVM }) {
@@ -14,12 +14,7 @@ function RecentQueries(props: { model: SearchVM }) {
         <div class="recent-queries">
           <For each={model.history.items}>
             {(item, index) => {
-              const source =
-                item.source === 'filmix'
-                  ? 'Filmix'
-                  : item.source === 'online'
-                    ? 'Онлайн'
-                    : 'Раздачи';
+              const source = item.source === 'online' ? 'Онлайн' : 'Поиск';
               return (
                 <div class="recent-item">
                   <button
@@ -91,16 +86,20 @@ export const Search = withViewModel(SearchVM, () => {
             model.dismissSuggestions();
         }}
         onKeyDown={(event) => {
-          if (!model.suggestions.length) return;
           const input =
             event.currentTarget.querySelector<HTMLInputElement>('#query');
           if (event.keyCode === 40 && event.target === input) {
+            const next = model.root?.querySelector<HTMLButtonElement>(
+              '.search-suggestions button, .recent-query',
+            );
+            if (!next) return;
             event.preventDefault();
             event.stopPropagation();
-            event.currentTarget
-              .querySelector<HTMLButtonElement>('.search-suggestions button')
-              ?.focus();
-          } else if (event.keyCode === 27 || event.keyCode === 461) {
+            next.focus();
+          } else if (
+            model.suggestions.length &&
+            (event.keyCode === 27 || event.keyCode === 461)
+          ) {
             event.preventDefault();
             event.stopPropagation();
             input?.focus();
@@ -118,7 +117,7 @@ export const Search = withViewModel(SearchVM, () => {
           <input
             id="query"
             class="input"
-            placeholder="Название фильма или сериала"
+            placeholder="Название"
             value={model.query}
             maxLength={160}
             autocomplete="off"
@@ -127,17 +126,6 @@ export const Search = withViewModel(SearchVM, () => {
           />
           <button class="btn primary" type="submit">
             Найти →
-          </button>
-          <button class="btn" type="button" onClick={() => model.filmix()}>
-            Filmix
-          </button>
-          <button
-            id="open-online"
-            class="btn"
-            type="button"
-            onClick={() => model.online()}
-          >
-            Ещё источники
           </button>
         </form>
         <Show when={model.suggestions.length}>
@@ -163,29 +151,22 @@ export const Search = withViewModel(SearchVM, () => {
       <Show when={!model.searched || !model.query.trim()}>
         <RecentQueries model={model} />
       </Show>
-      <div id="search-results" aria-busy={model.pending}>
-        <Show when={!model.searched}>
-          <ScreenMessage
-            title="Поиск раздач"
-            text="Введите название или откройте «Ещё источники» для просмотра без TorrServer."
-          >
-            <button class="btn" onClick={() => model.search('Big Buck Bunny')}>
-              Попробовать Big Buck Bunny
-            </button>
-          </ScreenMessage>
-        </Show>
-        <Show when={model.searched && !model.results.length}>
-          <p class={model.error ? 'error-text' : 'muted'}>{model.status}</p>
-          <Show when={model.error}>
-            <button class="btn" onClick={model.refresh}>
-              Повторить поиск
-            </button>
-          </Show>
-        </Show>
-        <Show when={model.results.length}>
-          <TorrentResults model={model} />
-        </Show>
-      </div>
+
+      <ResultTabs
+        model={model}
+        beforeSearch={!model.searched}
+        openOnline={() => model.online()}
+      />
+      <Show when={!model.searched}>
+        <ScreenMessage
+          title="Поиск по торрентам и Filmix"
+          text="Введите название или откройте «Ещё источники» для просмотра без TorrServer."
+        >
+          <button class="btn" onClick={() => model.search('Big Buck Bunny')}>
+            Попробовать Big Buck Bunny
+          </button>
+        </ScreenMessage>
+      </Show>
     </div>
   );
 });

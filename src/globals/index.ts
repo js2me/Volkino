@@ -30,7 +30,6 @@ import type {
   Config,
   DownloadItem,
   FilesRequest,
-  FilmixResult,
   MediaFile,
   SavedHistory,
   Torrent,
@@ -55,7 +54,6 @@ const titles: Record<View, string> = {
   settings: 'Настройки',
   magnet: 'Открыть торрент',
   details: 'О фильме',
-  'filmix-search': 'Смотреть через Filmix',
   online: 'Ещё источники',
   files: 'Выберите файл',
 };
@@ -131,13 +129,8 @@ export class Globals {
   detailsNeedsLoad = false;
   detailOrigin: DetailOrigin = 'home';
   detailScroll = 0;
-  detailTorrentIndex = 0;
   searchFromDetail = false;
-  filmixOrigin: 'latest' | 'details' | 'direct-details' | 'search' = 'search';
   private filesOrigin: View | null = null;
-  filmixContext: CatalogItem | null = null;
-  filmixQuery = '';
-  filmixResults: FilmixResult[] | null = null;
   filmixId = 0;
   filmixVoice = '';
   filmixSeason = 0;
@@ -157,7 +150,6 @@ export class Globals {
         this.onlineSession?.origin === 'details')
     )
       return this.detailItem?.poster;
-    if (this.filesOrigin === 'filmix-search') return this.filmixContext?.poster;
   }
   filesRequest: FilesRequest | null = null;
   player?: PlayerVM;
@@ -183,7 +175,6 @@ export class Globals {
       source: observable,
       onlineRef: observable.ref,
       onlineQuality: observable,
-      filmixResults: observable.ref,
       filmixVoice: observable,
       filmixSeason: observable,
       filmixQuality: observable,
@@ -206,14 +197,12 @@ export class Globals {
       openOnline: action.bound,
       openOnlineFiles: action.bound,
       leaveOnline: action.bound,
-      filmixSearch: action.bound,
       openSearch: action.bound,
       openTorrent: action.bound,
       resume: action.bound,
       playDownload: action.bound,
       replaceHistory: action.bound,
       returnToResults: action.bound,
-      leaveFilmix: action.bound,
       saveHistory: action.bound,
     });
   }
@@ -278,6 +267,7 @@ export class Globals {
     );
   }
   get menuView() {
+    if (this.view === 'details') return this.detailOrigin;
     if (
       this.view === 'online' ||
       (this.view === 'files' && this.filesOrigin === 'online')
@@ -285,25 +275,10 @@ export class Globals {
       return this.onlineSession?.origin === 'details'
         ? this.detailOrigin
         : 'search';
-    if (
-      this.view === 'files' &&
-      this.filesOrigin &&
-      this.filesOrigin !== 'filmix-search'
-    )
+    if (this.view === 'files' && this.filesOrigin)
       return this.filesOrigin === 'details'
         ? this.detailOrigin
         : this.filesOrigin;
-    if (this.view === 'details') return this.detailOrigin;
-    if (
-      this.view === 'filmix-search' ||
-      (this.view === 'files' && this.source === 'filmix')
-    )
-      return this.filmixOrigin === 'latest'
-        ? 'latest'
-        : this.filmixOrigin === 'details' ||
-            this.filmixOrigin === 'direct-details'
-          ? this.detailOrigin
-          : 'search';
     return this.view;
   }
   change(view: View) {
@@ -447,7 +422,6 @@ export class Globals {
     this.state.results = [];
     this.state.searchStatus = null;
     this.detailScroll = 0;
-    this.detailTorrentIndex = 0;
     this.detailsNeedsLoad = true;
     this.change('details');
   }
@@ -466,16 +440,9 @@ export class Globals {
       this.change(this.filesOrigin);
       return;
     }
-    if (this.source === 'filmix') {
-      if (this.filmixOrigin === 'latest') {
-        this.source = 'torrent';
-        this.change('latest');
-      } else if (this.filmixOrigin === 'direct-details') this.change('details');
-      else this.change('filmix-search');
-    } else
-      this.change(
-        this.searchFromDetail && this.detailItem ? 'details' : 'search',
-      );
+    this.change(
+      this.searchFromDetail && this.detailItem ? 'details' : 'search',
+    );
   }
   openOnline(query: string, original?: string) {
     const origin = this.view === 'details' ? 'details' : 'search';
@@ -511,30 +478,9 @@ export class Globals {
     this.filesRequest = { source: 'online', online, title, resume };
     this.change('files');
   }
-  filmixSearch(query: string, context: CatalogItem | null = null) {
-    this.filmixContext = context;
-    query = query.trim();
-    if (query.length < 2) {
-      this.toast('Введите хотя бы два символа');
-      return;
-    }
-    if (this.view !== 'filmix-search' && this.view !== 'files')
-      this.filmixOrigin = this.view === 'details' ? 'details' : 'search';
-    this.filmixQuery = query;
-    this.filmixResults = null;
-    this.change('filmix-search');
-  }
-  leaveFilmix() {
-    this.source = 'torrent';
-    if (this.filmixOrigin === 'details' && this.detailItem)
-      this.returnToResults();
-    else this.change('search');
-  }
   openFilmix(id: number, title: string, resume?: HistoryItem) {
     if (this.view !== 'files') this.filesOrigin = this.view;
-    if (this.view === 'details') this.filmixOrigin = 'direct-details';
     if (this.view === 'latest') {
-      this.filmixOrigin = 'latest';
       this.searchFromDetail = false;
     }
     this.source = 'filmix';
@@ -589,7 +535,6 @@ export class Globals {
     if (item.source === 'online' && item.online)
       this.openOnlineFiles(item.online, item.torrentTitle, item);
     else if (item.source === 'filmix') {
-      this.filmixOrigin = 'search';
       this.openFilmix(item.filmixId!, item.torrentTitle, item);
     } else this.openTorrentLink(item.link, item.torrentTitle, item);
   }
@@ -625,8 +570,7 @@ export class Globals {
     });
   }
   back() {
-    if (this.view === 'filmix-search') this.leaveFilmix();
-    else if (this.view === 'online') this.leaveOnline();
+    if (this.view === 'online') this.leaveOnline();
     else if (this.view === 'details') this.change(this.detailOrigin);
     else if (this.view === 'files') this.returnToResults();
     else if (this.view !== 'home') this.change('home');

@@ -1,5 +1,5 @@
 const { MagnetVM } = require('../../work/test-models/src/screens/magnet/model/index.js');
-const { FilmixSearchVM } = require('../../work/test-models/src/screens/filmix-search/model/index.js');
+const { SearchVM } = require('../../work/test-models/src/screens/search/model/index.js');
 const { FilesVM } = require('../../work/test-models/src/screens/files/model/index.js');
 const { DetailsVM } = require('../../work/test-models/src/screens/details/model/index.js');
 const { reaction } = require('mobx');
@@ -35,7 +35,7 @@ function boot(t, saved = [], nativePlayer) {
   let screen;
   const stopRouting = reaction(() => globals.routeRevision, () => {
     screen?.unmount();
-    const Constructor = {details:DetailsVM,files:FilesVM,'filmix-search':FilmixSearchVM,magnet:MagnetVM}[globals.view];
+    const Constructor = {details:DetailsVM,files:FilesVM,search:SearchVM,magnet:MagnetVM}[globals.view];
     screen = Constructor ? new Constructor({...params,id:'screen'}) : undefined;
     if (screen) { screen.root = root; screen.afterRender = callback => callback(root); screen.mount(); }
   });

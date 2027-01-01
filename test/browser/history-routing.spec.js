@@ -30,7 +30,7 @@ test('navigation stops the old player before another Filmix title loads',async({
  await page.locator('#nav-catalog').evaluate(button=>button.click());
  await expect(page.locator('#player')).toBeHidden();expect(await page.locator('#video').evaluate(v=>v.paused)).toBe(true);
  await page.locator('#catalog-provider').selectOption('filmix');await expect(page.locator('.catalog-summary')).toContainText('Filmix');
- await page.locator('.catalog-grid .poster-card').first().click();await page.getByRole('button',{name:'Смотреть через Filmix',exact:true}).click();await expect(page.locator('.file-card')).toHaveCount(1);
+ await page.locator('.catalog-grid .poster-card').first().click();await page.locator('#filmix-tab').click();await page.locator('#filmix-results .torrent').first().click();await expect(page.locator('.file-card')).toHaveCount(1);
  const history=await page.evaluate(()=>JSON.parse(localStorage.getItem('tw-history')));
  expect(history).toHaveLength(1);expect(history[0].hash).toBe(original.hash);expect(history[0].source).toBeUndefined();expect(history[0].torrentTitle).toBe(original.torrentTitle);
 });

@@ -120,7 +120,7 @@ test('settings and Filmix selectors share remote selection and restore controls'
   await expect(page.locator('#ts-mode')).toHaveValue('external');
   await page.getByRole('button', { name: 'Главная', exact: true }).click();
   await page.locator('.home-section').last().locator('.poster-card').first().click();
-  await page.getByRole('button', { name: 'Смотреть через Filmix', exact: true }).click();
+  await page.locator('#filmix-tab').click();
   await page.locator('.torrent').filter({ hasText: '(сериал)' }).first().click();
   await page.locator('#filmix-season').focus();
   await page.keyboard.press('Enter');
@@ -139,10 +139,11 @@ for (const activeMenu of [true, false]) {
     await expect(page.locator('.home-section')).toHaveCount(3);
     await page.locator('#nav-search').click();
     await page.locator('#query').fill('Дюна');
-    await page.getByRole('button', { name: 'Filmix', exact: true }).click();
+    await page.keyboard.press('Enter');
+    await page.locator('#filmix-tab').click();
     await expect(page.locator('#content')).toContainText('Filmix недоступен');
     const retry = page.getByRole('button', { name: 'Повторить', exact: true });
-    await expect(retry).toBeFocused();
+    await retry.focus();
     await expect(page.locator('#nav-search')).toHaveClass('nav active');
     if (!activeMenu) await page.locator('#nav-search').evaluate(button => button.classList.remove('active'));
     await page.keyboard.press('ArrowLeft');
